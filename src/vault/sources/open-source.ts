@@ -9,7 +9,7 @@ import { openDropboxSource } from "./dropbox/link.ts";
 import { createAccountGithubSource } from "./github/link.ts";
 import { openHeadlessSyncSource } from "./headless-sync/link.ts";
 import type { SyncSocketFactory } from "./headless-sync/sync-socket.ts";
-import { selectS3Fetch } from "./s3/public-fetch.ts";
+import { selectS3Fetch } from "./s3/s3-fetch.ts";
 import { openS3Credentials } from "./s3/s3-credentials.ts";
 import { parseS3Location } from "./s3/s3-location.ts";
 import { createS3Source } from "./s3/s3-source.ts";
@@ -55,7 +55,7 @@ export function createSourceOpener(settings: SourceOpenerSettings): SourceOpener
 
 /**
  * The bucket as a source, or null as described above. Unless this instance allows private endpoints, every request
- * goes only to a host whose addresses are all public (`public-fetch.ts`).
+ * goes only to a host whose addresses are all public (`s3/s3-fetch.ts`).
  */
 export function openStoredS3Source(
   settings: S3SourceSettings,
