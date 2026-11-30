@@ -9,6 +9,20 @@ import { useFormStatus } from "react-dom";
 import { deriveVaultKey, toHex } from "../../vault/sources/headless-sync/sync-crypto.ts";
 import { en } from "../../messages/en.ts";
 
+export type DerivedKey = { readonly ok: true; readonly keyHex: string } | { readonly ok: false };
+
+/**
+ * The vault's key from its encryption password, as hex, or a failure when the browser cannot derive it (no scrypt
+ * support, out of memory). `derive` is replaceable for tests.
+ */
+export async function deriveKeyHex(password: string, salt: string, derive: typeof deriveVaultKey = deriveVaultKey): Promise<DerivedKey> {
+  try {
+    return { ok: true, keyHex: toHex(await derive(password, salt)) };
+  } catch {
+    return { ok: false };
+  }
+}
+
 interface SyncVaultKeyFormProps {
   readonly action: (formData: FormData) => Promise<never>;
   readonly vaultId: string;
@@ -22,7 +36,9 @@ export function SyncVaultKeyForm({ action, vaultId, salt }: SyncVaultKeyFormProp
   /** True only while the form is resubmitted with the derived key, so that submit goes through to the action. */
   const isPassingKey = useRef(false);
   const [isDeriving, setIsDeriving] = useState(false);
+  const [hasDeriveFailed, setHasDeriveFailed] = useState(false);
 
+  /** A failed key derivation comes back as a value and is shown, so the `void` at the call site drops no failure. */
   async function onSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     if (isPassingKey.current) return;
     event.preventDefault();
@@ -31,11 +47,16 @@ export function SyncVaultKeyForm({ action, vaultId, salt }: SyncVaultKeyFormProp
     const passwordInput = passwordRef.current;
     if (form === null || keyInput === null || passwordInput === null || passwordInput.value === "") return;
     setIsDeriving(true);
-    try {
-      keyInput.value = toHex(await deriveVaultKey(passwordInput.value, salt));
-    } finally {
-      setIsDeriving(false);
+    setHasDeriveFailed(false);
+    const derived = await deriveKeyHex(passwordInput.value, salt);
+    setIsDeriving(false);
+    // A failed derivation is said on the form instead of leaving the click without an answer. The password stays
+    // typed, so a retry needs no retyping.
+    if (!derived.ok) {
+      setHasDeriveFailed(true);
+      return;
     }
+    keyInput.value = derived.keyHex;
     // The submit event runs synchronously inside requestSubmit, which also validates the required password field, so
     // both inputs are cleared only after it returns, once the action has its form data.
     isPassingKey.current = true;
@@ -51,6 +72,7 @@ export function SyncVaultKeyForm({ action, vaultId, salt }: SyncVaultKeyFormProp
   const inputId = `sync-e2ee-${vaultId}`;
   return (
     <form ref={formRef} action={action} onSubmit={(event) => void onSubmit(event)} className="grid gap-4" data-testid="sync-e2ee-form">
+      {hasDeriveFailed && <KeyDerivationAlert />}
       <input type="hidden" name="vaultId" value={vaultId} />
       <input ref={keyRef} type="hidden" name="key" defaultValue="" />
       <Field>
@@ -62,6 +84,15 @@ export function SyncVaultKeyForm({ action, vaultId, salt }: SyncVaultKeyFormProp
         <ConnectButton isDeriving={isDeriving} />
       </div>
     </form>
+  );
+}
+
+/** Shown when the browser could not turn the typed password into the vault's key. */
+export function KeyDerivationAlert() {
+  return (
+    <p role="alert" className="rounded-lg bg-red-bg px-4 py-3 text-body text-red" data-testid="sync-e2ee-error">
+      {en.headlessSync.derivingFailed}
+    </p>
   );
 }
 

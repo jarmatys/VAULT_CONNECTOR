@@ -28,7 +28,7 @@ export function S3SourceForm({ action, initial, cancelHref }: S3SourceFormProps)
           <FieldGroup>
             <Field>
               <FieldLabel htmlFor="s3-endpoint">{en.s3.endpoint}</FieldLabel>
-              <Input id="s3-endpoint" name="endpoint" type="url" inputMode="url" required autoComplete="off" spellCheck={false} defaultValue={values.endpoint} placeholder="https://" />
+              <Input id="s3-endpoint" name="endpoint" type="url" inputMode="url" required autoComplete="off" spellCheck={false} defaultValue={values.endpoint} placeholder={en.s3.endpointPlaceholder} />
               <FieldDescription>{en.s3.endpointHint}</FieldDescription>
             </Field>
             <FormGrid columns={2}>
@@ -38,7 +38,7 @@ export function S3SourceForm({ action, initial, cancelHref }: S3SourceFormProps)
               </Field>
               <Field>
                 <FieldLabel htmlFor="s3-region">{en.s3.region}</FieldLabel>
-                <Input id="s3-region" name="region" autoComplete="off" spellCheck={false} defaultValue={values.region} placeholder="auto" />
+                <Input id="s3-region" name="region" autoComplete="off" spellCheck={false} defaultValue={values.region} placeholder={en.s3.regionPlaceholder} />
                 <FieldDescription>{en.s3.regionHint}</FieldDescription>
               </Field>
             </FormGrid>

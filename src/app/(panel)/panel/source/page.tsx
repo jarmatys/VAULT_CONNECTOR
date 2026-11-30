@@ -6,23 +6,16 @@
 // VC-22 adds a vault of the account's sync subscription as the fourth: its card links to the sign-in and pick form, and
 // a session the service no longer accepts shows as disconnected.
 import { requireUser } from "@softure-ai/auth/next";
-import { Button, Card, CardContent, CardFooter, CardHeader, CardTitle, PageHeader, Status } from "@softure-ai/theme-notion";
-import { CircleCheckIcon, CircleXIcon } from "lucide-react";
+import { Button, PageHeader } from "@softure-ai/theme-notion";
 import Link from "next/link";
+import { RelinkButton, SourceConnectCard, SourceStatusCard } from "../../../../components/panel/SourceCards.tsx";
 import { getRequestDatabase } from "../../../../auth/module-context.ts";
 import { en } from "../../../../messages/en.ts";
 import { checkGithubSource, isSourceCheckDue } from "../../../../vault/sources/github/link.ts";
 import { getGithubLinkContext } from "../../../../vault/sources/github/request-context.ts";
 import { readDropboxSourceSettings, readHeadlessSyncSourceSettings, readS3SourceSettings } from "../../../../vault/settings.ts";
 import { DROPBOX_SOURCE_PATH, HEADLESS_SYNC_SOURCE_PATH, readLinkError, S3_SOURCE_PATH, SOURCE_PATH } from "../../../../vault/sources/source-paths.ts";
-import {
-  findSource,
-  getSourceLabel,
-  type StoredDropboxSource,
-  type StoredGithubSource,
-  type StoredHeadlessSyncSource,
-  type StoredS3Source,
-} from "../../../../vault/sources/store.ts";
+import { findSource, getSourceLabel, type StoredSource } from "../../../../vault/sources/store.ts";
 import { connectGithubAction, disconnectSourceAction } from "./actions.ts";
 
 export const dynamic = "force-dynamic";
@@ -43,6 +36,12 @@ export default async function SourcePage({ searchParams }: SourcePageProps) {
   const stored = await findSource(ctx?.db ?? (await getRequestDatabase()), user.id);
   const source =
     stored?.kind === "github" && ctx !== null && isSourceCheckDue(stored, ctx.clock.now()) ? await checkGithubSource(ctx, user.id, stored) : stored;
+  const configuredKinds: Readonly<Record<StoredSource["kind"], boolean>> = {
+    github: ctx !== null,
+    s3: isS3Configured,
+    dropbox: isDropboxConfigured,
+    "headless-sync": isHeadlessSyncConfigured,
+  };
 
   return (
     <main className="grid gap-8">
@@ -59,330 +58,103 @@ export default async function SourcePage({ searchParams }: SourcePageProps) {
       )}
       {source === null && (
         <>
-          <ConnectCard isConfigured={ctx !== null} />
-          <S3ConnectCard isConfigured={isS3Configured} />
-          <DropboxConnectCard isConfigured={isDropboxConfigured} />
-          <HeadlessSyncConnectCard isConfigured={isHeadlessSyncConfigured} />
+          <SourceConnectCard
+            isConfigured={ctx !== null}
+            copy={{ title: en.source.connectTitle, body: en.source.connectBody, unconfigured: en.source.unconfigured }}
+            action={{ kind: "form", formAction: connectGithubAction, label: en.source.connectAction }}
+            unconfiguredTestId="source-unconfigured"
+          />
+          <SourceConnectCard
+            isConfigured={isS3Configured}
+            copy={{ title: en.s3.cardTitle, body: en.s3.cardBody, unconfigured: en.s3.unconfigured }}
+            action={{ kind: "link", href: S3_SOURCE_PATH, label: en.s3.cardAction }}
+            testId="s3-connect-card"
+            unconfiguredTestId="s3-unconfigured"
+          />
+          <SourceConnectCard
+            isConfigured={isDropboxConfigured}
+            copy={{ title: en.dropbox.cardTitle, body: en.dropbox.cardBody, unconfigured: en.dropbox.unconfigured }}
+            action={{ kind: "link", href: DROPBOX_SOURCE_PATH, label: en.dropbox.cardAction }}
+            testId="dropbox-connect-card"
+            unconfiguredTestId="dropbox-unconfigured"
+          />
+          <SourceConnectCard
+            isConfigured={isHeadlessSyncConfigured}
+            copy={{ title: en.headlessSync.cardTitle, body: en.headlessSync.cardBody, unconfigured: en.headlessSync.unconfigured }}
+            action={{ kind: "link", href: HEADLESS_SYNC_SOURCE_PATH, label: en.headlessSync.cardAction }}
+            testId="sync-connect-card"
+            unconfiguredTestId="sync-unconfigured"
+          />
         </>
       )}
-      {source?.kind === "github" && <SourceCard source={source} canReconnect={ctx !== null} />}
-      {source?.kind === "s3" && <S3SourceCard source={source} canChangeKeys={isS3Configured} />}
-      {source?.kind === "dropbox" && <DropboxSourceCard source={source} canRelink={isDropboxConfigured} />}
-      {source?.kind === "headless-sync" && <HeadlessSyncSourceCard source={source} canRelink={isHeadlessSyncConfigured} />}
+      {source !== null && <ConnectedSourceCard source={source} isConfigured={configuredKinds[source.kind]} />}
     </main>
   );
 }
 
-function ConnectCard({ isConfigured }: { readonly isConfigured: boolean }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-heading-3">{en.source.connectTitle}</CardTitle>
-      </CardHeader>
-      {isConfigured ? (
-        <form action={connectGithubAction} className="grid gap-6">
-          <CardContent className="text-body">
-            <p>{en.source.connectBody}</p>
-          </CardContent>
-          <CardFooter>
-            <Button type="submit" size="lg">
-              {en.source.connectAction}
-            </Button>
-          </CardFooter>
-        </form>
-      ) : (
-        <CardContent className="text-body text-muted-foreground">
-          <p data-testid="source-unconfigured">{en.source.unconfigured}</p>
-        </CardContent>
-      )}
-    </Card>
-  );
-}
-
-function SourceCard({ source, canReconnect }: { readonly source: StoredGithubSource; readonly canReconnect: boolean }) {
+/** The connected source's card with its kind's words and the action that brings a refused source back. */
+function ConnectedSourceCard({ source, isConfigured }: { readonly source: StoredSource; readonly isConfigured: boolean }) {
   const isConnected = source.status === "connected";
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2 text-heading-3">
-          {isConnected ? (
-            <Status color="green" icon={CircleCheckIcon}>
-              {en.source.connectedTitle}
-            </Status>
-          ) : (
-            <Status color="red" icon={CircleXIcon}>
-              {en.source.disconnectedTitle}
-            </Status>
-          )}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="grid gap-4 text-body" data-testid="source-card" data-status={source.status}>
-        {isConnected ? (
-          <p>
-            {en.source.connectedBody}{" "}
-            <span className="font-mono font-medium" data-testid="source-repository">
-              {source.repositoryFullName}
-            </span>
-            . {en.source.branch}: <span className="font-mono">{source.defaultBranch}</span>.
-          </p>
-        ) : (
-          <p>
-            <span className="font-mono font-medium" data-testid="source-repository">
-              {source.repositoryFullName}
-            </span>
-            : {en.source.disconnectedBody}
-          </p>
-        )}
-        <div className="flex flex-wrap gap-2">
-          {!isConnected && canReconnect && (
-            <form action={connectGithubAction}>
-              <Button type="submit" size="lg">
-                {en.source.reconnectAction}
+  switch (source.kind) {
+    case "github":
+      return (
+        <SourceStatusCard
+          status={source.status}
+          label={source.repositoryFullName}
+          branch={source.defaultBranch}
+          disconnectAction={disconnectSourceAction}
+          copy={en.source}
+          action={
+            !isConnected &&
+            isConfigured && (
+              <form action={connectGithubAction}>
+                <Button type="submit" size="lg">
+                  {en.source.reconnectAction}
+                </Button>
+              </form>
+            )
+          }
+        />
+      );
+    case "s3":
+      return (
+        <SourceStatusCard
+          status={source.status}
+          kind="s3"
+          label={getSourceLabel(source)}
+          disconnectAction={disconnectSourceAction}
+          copy={en.s3}
+          action={
+            isConfigured && (
+              <Button asChild variant={isConnected ? "outline" : "default"} size="lg">
+                <Link href={S3_SOURCE_PATH}>{en.s3.changeKeys}</Link>
               </Button>
-            </form>
-          )}
-          <form action={disconnectSourceAction}>
-            <Button type="submit" variant="outline" size="lg">
-              {en.source.disconnectAction}
-            </Button>
-          </form>
-        </div>
-        <p className="text-small text-muted-foreground">{en.source.disconnectNote}</p>
-      </CardContent>
-    </Card>
-  );
+            )
+          }
+        />
+      );
+    case "dropbox":
+      return (
+        <SourceStatusCard
+          status={source.status}
+          kind="dropbox"
+          label={getSourceLabel(source)}
+          disconnectAction={disconnectSourceAction}
+          copy={en.dropbox}
+          action={isConfigured && !isConnected && <RelinkButton href={DROPBOX_SOURCE_PATH} label={en.dropbox.relink} />}
+        />
+      );
+    case "headless-sync":
+      return (
+        <SourceStatusCard
+          status={source.status}
+          kind="headless-sync"
+          label={getSourceLabel(source)}
+          disconnectAction={disconnectSourceAction}
+          copy={en.headlessSync}
+          action={isConfigured && !isConnected && <RelinkButton href={HEADLESS_SYNC_SOURCE_PATH} label={en.headlessSync.relink} />}
+        />
+      );
+  }
 }
 
-function S3ConnectCard({ isConfigured }: { readonly isConfigured: boolean }) {
-  return (
-    <Card data-testid="s3-connect-card">
-      <CardHeader>
-        <CardTitle className="text-heading-3">{en.s3.cardTitle}</CardTitle>
-      </CardHeader>
-      {isConfigured ? (
-        <>
-          <CardContent className="text-body">
-            <p>{en.s3.cardBody}</p>
-          </CardContent>
-          <CardFooter>
-            <Button asChild variant="outline" size="lg">
-              <Link href={S3_SOURCE_PATH}>{en.s3.cardAction}</Link>
-            </Button>
-          </CardFooter>
-        </>
-      ) : (
-        <CardContent className="text-body text-muted-foreground">
-          <p data-testid="s3-unconfigured">{en.s3.unconfigured}</p>
-        </CardContent>
-      )}
-    </Card>
-  );
-}
-
-function S3SourceCard({ source, canChangeKeys }: { readonly source: StoredS3Source; readonly canChangeKeys: boolean }) {
-  const isConnected = source.status === "connected";
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2 text-heading-3">
-          {isConnected ? (
-            <Status color="green" icon={CircleCheckIcon}>
-              {en.source.connectedTitle}
-            </Status>
-          ) : (
-            <Status color="red" icon={CircleXIcon}>
-              {en.source.disconnectedTitle}
-            </Status>
-          )}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="grid gap-4 text-body" data-testid="source-card" data-status={source.status} data-kind="s3">
-        {isConnected ? (
-          <p>
-            {en.s3.connectedBody}{" "}
-            <span className="font-mono font-medium" data-testid="source-repository">
-              {getSourceLabel(source)}
-            </span>
-            .
-          </p>
-        ) : (
-          <p>
-            <span className="font-mono font-medium" data-testid="source-repository">
-              {getSourceLabel(source)}
-            </span>
-            : {en.s3.disconnectedBody}
-          </p>
-        )}
-        <div className="flex flex-wrap gap-2">
-          {canChangeKeys && (
-            <Button asChild variant={isConnected ? "outline" : "default"} size="lg">
-              <Link href={S3_SOURCE_PATH}>{en.s3.changeKeys}</Link>
-            </Button>
-          )}
-          <form action={disconnectSourceAction}>
-            <Button type="submit" variant="outline" size="lg">
-              {en.source.disconnectAction}
-            </Button>
-          </form>
-        </div>
-        <p className="text-small text-muted-foreground">{en.s3.disconnectNote}</p>
-      </CardContent>
-    </Card>
-  );
-}
-
-function DropboxConnectCard({ isConfigured }: { readonly isConfigured: boolean }) {
-  return (
-    <Card data-testid="dropbox-connect-card">
-      <CardHeader>
-        <CardTitle className="text-heading-3">{en.dropbox.cardTitle}</CardTitle>
-      </CardHeader>
-      {isConfigured ? (
-        <>
-          <CardContent className="text-body">
-            <p>{en.dropbox.cardBody}</p>
-          </CardContent>
-          <CardFooter>
-            <Button asChild variant="outline" size="lg">
-              <Link href={DROPBOX_SOURCE_PATH}>{en.dropbox.cardAction}</Link>
-            </Button>
-          </CardFooter>
-        </>
-      ) : (
-        <CardContent className="text-body text-muted-foreground">
-          <p data-testid="dropbox-unconfigured">{en.dropbox.unconfigured}</p>
-        </CardContent>
-      )}
-    </Card>
-  );
-}
-
-function DropboxSourceCard({ source, canRelink }: { readonly source: StoredDropboxSource; readonly canRelink: boolean }) {
-  const isConnected = source.status === "connected";
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2 text-heading-3">
-          {isConnected ? (
-            <Status color="green" icon={CircleCheckIcon}>
-              {en.source.connectedTitle}
-            </Status>
-          ) : (
-            <Status color="red" icon={CircleXIcon}>
-              {en.source.disconnectedTitle}
-            </Status>
-          )}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="grid gap-4 text-body" data-testid="source-card" data-status={source.status} data-kind="dropbox">
-        {isConnected ? (
-          <p>
-            {en.dropbox.connectedBody}{" "}
-            <span className="font-mono font-medium" data-testid="source-repository">
-              {getSourceLabel(source)}
-            </span>
-            .
-          </p>
-        ) : (
-          <p>
-            <span className="font-mono font-medium" data-testid="source-repository">
-              {getSourceLabel(source)}
-            </span>
-            : {en.dropbox.disconnectedBody}
-          </p>
-        )}
-        <div className="flex flex-wrap gap-2">
-          {canRelink && !isConnected && (
-            <Button asChild size="lg">
-              <Link href={DROPBOX_SOURCE_PATH}>{en.dropbox.relink}</Link>
-            </Button>
-          )}
-          <form action={disconnectSourceAction}>
-            <Button type="submit" variant="outline" size="lg">
-              {en.source.disconnectAction}
-            </Button>
-          </form>
-        </div>
-        <p className="text-small text-muted-foreground">{en.dropbox.disconnectNote}</p>
-      </CardContent>
-    </Card>
-  );
-}
-
-function HeadlessSyncConnectCard({ isConfigured }: { readonly isConfigured: boolean }) {
-  return (
-    <Card data-testid="sync-connect-card">
-      <CardHeader>
-        <CardTitle className="text-heading-3">{en.headlessSync.cardTitle}</CardTitle>
-      </CardHeader>
-      {isConfigured ? (
-        <>
-          <CardContent className="text-body">
-            <p>{en.headlessSync.cardBody}</p>
-          </CardContent>
-          <CardFooter>
-            <Button asChild variant="outline" size="lg">
-              <Link href={HEADLESS_SYNC_SOURCE_PATH}>{en.headlessSync.cardAction}</Link>
-            </Button>
-          </CardFooter>
-        </>
-      ) : (
-        <CardContent className="text-body text-muted-foreground">
-          <p data-testid="sync-unconfigured">{en.headlessSync.unconfigured}</p>
-        </CardContent>
-      )}
-    </Card>
-  );
-}
-
-function HeadlessSyncSourceCard({ source, canRelink }: { readonly source: StoredHeadlessSyncSource; readonly canRelink: boolean }) {
-  const isConnected = source.status === "connected";
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2 text-heading-3">
-          {isConnected ? (
-            <Status color="green" icon={CircleCheckIcon}>
-              {en.source.connectedTitle}
-            </Status>
-          ) : (
-            <Status color="red" icon={CircleXIcon}>
-              {en.source.disconnectedTitle}
-            </Status>
-          )}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="grid gap-4 text-body" data-testid="source-card" data-status={source.status} data-kind="headless-sync">
-        {isConnected ? (
-          <p>
-            {en.headlessSync.connectedBody}{" "}
-            <span className="font-mono font-medium" data-testid="source-repository">
-              {getSourceLabel(source)}
-            </span>
-            .
-          </p>
-        ) : (
-          <p>
-            <span className="font-mono font-medium" data-testid="source-repository">
-              {getSourceLabel(source)}
-            </span>
-            : {en.headlessSync.disconnectedBody}
-          </p>
-        )}
-        <div className="flex flex-wrap gap-2">
-          {canRelink && !isConnected && (
-            <Button asChild size="lg">
-              <Link href={HEADLESS_SYNC_SOURCE_PATH}>{en.headlessSync.relink}</Link>
-            </Button>
-          )}
-          <form action={disconnectSourceAction}>
-            <Button type="submit" variant="outline" size="lg">
-              {en.source.disconnectAction}
-            </Button>
-          </form>
-        </div>
-        <p className="text-small text-muted-foreground">{en.headlessSync.disconnectNote}</p>
-      </CardContent>
-    </Card>
-  );
-}

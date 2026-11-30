@@ -22,6 +22,12 @@ export const legalEn = {
   unnamedOperator: "the operator of this instance",
   /** Stands in for `{contact}` when the instance sets no OPERATOR_CONTACT. */
   unnamedContact: "the contact details published on this site",
+  /** What each published version changed, listed in src/lib/legal-documents.ts. */
+  revisions: {
+    firstVersion: "First version.",
+    privacyPolicyWorkersAi:
+      "Names where the meaning data of notes and of search queries is computed: Cloudflare Workers AI. Says what is kept for a vault connected from Obsidian Sync, and that no password of it is.",
+  },
   privacyPolicy: {
     title: "Privacy policy",
     description: "What VaultConnector stores, where, for how long, who processes it, and how to delete it.",

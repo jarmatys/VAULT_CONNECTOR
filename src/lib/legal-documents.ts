@@ -3,6 +3,7 @@
 // the version a consent records is the version the page shows. Changing the text of a document means a new history
 // entry here, dated the day the new text takes effect.
 import type { LegalDocumentDeclaration } from "@softure-ai/privacy";
+import { legalEn } from "../messages/legal.ts";
 
 export type LegalDocumentId = "privacy-policy" | "terms";
 
@@ -21,15 +22,11 @@ export const LEGAL_DOCUMENTS = [
   {
     id: "privacy-policy",
     history: [
-      { date: "2026-11-17", summary: "First version." },
-      {
-        date: "2026-11-18",
-        summary:
-          "Names where the meaning data of notes and of search queries is computed: Cloudflare Workers AI. Says what is kept for a vault connected from Obsidian Sync, and that no password of it is.",
-      },
+      { date: "2026-11-17", summary: legalEn.revisions.firstVersion },
+      { date: "2026-11-18", summary: legalEn.revisions.privacyPolicyWorkersAi },
     ],
   },
-  { id: "terms", history: [{ date: "2026-11-17", summary: "First version." }] },
+  { id: "terms", history: [{ date: "2026-11-17", summary: legalEn.revisions.firstVersion }] },
 ] as const satisfies readonly LegalDocumentInput[];
 
 /** Where each document is published. */
