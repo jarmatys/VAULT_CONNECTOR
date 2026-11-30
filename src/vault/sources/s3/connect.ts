@@ -68,8 +68,16 @@ export async function connectS3Source(ctx: S3ConnectContext, userId: string, inp
   if (!ACCESS_KEY_ID.test(credentials.accessKeyId) || !SECRET_ACCESS_KEY.test(credentials.secretAccessKey)) return err("vault.s3_keys_invalid");
   const { allowPrivateEndpoints } = ctx.settings;
   // A host name that resolves to the server's own network is refused by name, not as an unreachable bucket.
-  if (!allowPrivateEndpoints && (await findHostReach(location.value.endpoint.hostname, ctx.resolveHost)) === "private") return err("vault.s3_endpoint_private");
-  const fetch = selectS3Fetch({ allowPrivateEndpoints, ...(ctx.fetch === undefined ? {} : { fetch: ctx.fetch }), ...(ctx.resolveHost === undefined ? {} : { resolveHost: ctx.resolveHost }) });
+  const { hostname } = location.value.endpoint;
+  const reach = allowPrivateEndpoints ? "public" : await findHostReach(hostname, ctx.resolveHost);
+  if (reach === "private") return err("vault.s3_endpoint_private");
+  const fetch = selectS3Fetch({
+    allowPrivateEndpoints,
+    ...(ctx.fetch === undefined ? {} : { fetch: ctx.fetch }),
+    ...(ctx.resolveHost === undefined ? {} : { resolveHost: ctx.resolveHost }),
+    // Found public just now: the probe does not resolve it again.
+    ...(reach === "public" ? { publicHosts: [hostname] } : {}),
+  });
   const probe = await createS3Source({ location: location.value, credentials, clock: ctx.clock, ...(fetch === undefined ? {} : { fetch }) }).probe();
   if (!probe.ok) return err(toConnectError(probe.error));
   const saved = await saveS3Source(ctx.db, {

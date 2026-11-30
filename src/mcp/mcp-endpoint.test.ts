@@ -385,6 +385,10 @@ describe("searching the shared notes", () => {
     expect(narrowed.isError).toBe(false);
     expect(narrowed.text).toContain('Search for "notes" (words and meaning in Work/Clients/)');
     expect(narrowed.text.split("\n").filter((line) => /^\d+\. /.test(line))).toEqual([expect.stringMatching(/^1\. Work\/Clients\/Acme\.md /)]);
+    // The pick spelled exactly, the folder under it not: still folded, not searched as a folder that holds nothing.
+    const under = await callTool(accessToken, "search_vault", { query: "notes", folder: "Work/clients" });
+    expect(under.text).toContain('Search for "notes" (words and meaning in Work/Clients/)');
+    expect(under.text.split("\n").filter((line) => /^\d+\. /.test(line))).toEqual([expect.stringMatching(/^1\. Work\/Clients\/Acme\.md /)]);
     const carolId = await fixture.createAccount("carol@example.com");
     await fixture.connect(carolId, CAROL_VAULT, ["\u017Bycie"]);
     const carol = (await connectAssistant(carolId)).accessToken;

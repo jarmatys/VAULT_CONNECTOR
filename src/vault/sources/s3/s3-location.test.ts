@@ -24,16 +24,14 @@ describe("parseS3Location", () => {
     ["https://169.254.169.254", "vault.s3_endpoint_private"],
     ["https://[::1]", "vault.s3_endpoint_private"],
     ["https://minio.internal", "vault.s3_endpoint_private"],
-    ["https://store.example.com:8443", "vault.s3_endpoint_invalid"],
-    ["https://store.example.com:22", "vault.s3_endpoint_invalid"],
   ])("refuses the endpoint %s with %s", (endpoint, code) => {
     const location = parseS3Location({ endpoint, region: "auto", bucket: "notes", prefix: "" }, PUBLIC);
     expect(!location.ok && location.error).toBe(code);
   });
 
-  it("accepts port 443 written out, the one port a public endpoint may use", () => {
-    const location = parseS3Location({ endpoint: "https://store.example.com:443/", region: "auto", bucket: "notes", prefix: "" }, PUBLIC);
-    expect(location.ok && location.value.endpoint.toString()).toBe("https://store.example.com/");
+  it("accepts a public endpoint on another port (a public MinIO)", () => {
+    const location = parseS3Location({ endpoint: "https://store.example.com:9000", region: "auto", bucket: "notes", prefix: "" }, PUBLIC);
+    expect(location.ok && location.value.endpoint.toString()).toBe("https://store.example.com:9000/");
   });
 
   it("lets a self-hosted instance use a private http endpoint when it opts in", () => {

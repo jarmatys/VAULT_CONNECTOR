@@ -1,4 +1,4 @@
-// The guarded fetch of the S3 adapter: a request goes only to https on port 443 of a host whose every address is
+// The guarded fetch of the S3 adapter: a request goes only to https on a host whose every address is
 // public; anything else is refused before the request, and redirects are never followed.
 import type { FetchFunction } from "@softure-ai/core";
 import type { ResolveHost } from "@softure-ai/security/server";
@@ -77,7 +77,6 @@ describe("createPublicEndpointFetch", () => {
     ["a host that resolves to a private address", "https://s3.fictional-store.test/notes", resolveTo("192.168.1.10")],
     ["a host that does not resolve", "https://s3.fictional-store.test/notes", unresolvable],
     ["plain http", "http://s3.fictional-store.test/notes", resolveTo("8.8.8.8")],
-    ["another port", "https://s3.fictional-store.test:9000/notes", resolveTo("8.8.8.8")],
   ])("refuses %s before sending anything", async (_case, url, resolveHost) => {
     const { fetch, sent } = createRecordingFetch();
     const guarded = createPublicEndpointFetch({ fetch, resolveHost });

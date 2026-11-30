@@ -1,5 +1,5 @@
 // The requests to a bucket the account named go only to the public internet. The endpoint is checked when it is parsed
-// (`s3-location.ts`: https on port 443, no private IP literal), but a host name can resolve to the server's own
+// (`s3-location.ts`: https, no private IP literal), but a host name can resolve to the server's own
 // network, so every request first resolves the host and refuses it when any address is not public (security's RFC 6890
 // rule). This is the check `@softure-ai/security` runs on Workers (its guarded requests carry no signed headers and
 // return no body, so the S3 adapter cannot use them): on Workers `fetch` leaves from Cloudflare's network anyway; on
@@ -8,9 +8,6 @@ import { lookup } from "node:dns";
 import { isIP } from "node:net";
 import type { FetchFunction } from "@softure-ai/core";
 import { isPublicAddress, type ResolveHost } from "@softure-ai/security/server";
-
-/** The only port a public endpoint may use. */
-export const PUBLIC_S3_PORT = 443;
 
 export type HostReach = "public" | "private" | "unresolved";
 
@@ -40,15 +37,20 @@ export async function findHostReach(hostname: string, resolveHost: ResolveHost =
   return addresses.every((address) => isPublicAddress(address)) ? "public" : "private";
 }
 
-/** A fetch that sends a request only to `https` on port 443 of a host whose every address is public. */
-export function createPublicEndpointFetch(options: { readonly fetch?: FetchFunction; readonly resolveHost?: ResolveHost } = {}): FetchFunction {
+/**
+ * A fetch that sends a request only to `https` on a host whose every address is public. `publicHosts` are hosts the
+ * caller has just found public, so they are not resolved again.
+ */
+export function createPublicEndpointFetch(
+  options: { readonly fetch?: FetchFunction; readonly resolveHost?: ResolveHost; readonly publicHosts?: Iterable<string> } = {},
+): FetchFunction {
   const send: FetchFunction = options.fetch ?? ((input, init) => fetch(input, init));
   // A host found public is not resolved again by this fetch (one adapter, one step): a lookup per file read would
   // double the requests of a step. A refused host is looked up again on the next request.
-  const publicHosts = new Set<string>();
+  const publicHosts = new Set<string>(options.publicHosts);
   return async (input, init) => {
     const url = new URL(typeof input === "string" ? input : input.toString());
-    if (url.protocol !== "https:" || (url.port !== "" && Number(url.port) !== PUBLIC_S3_PORT)) throw new BlockedEndpointError(url.hostname, "not_https");
+    if (url.protocol !== "https:") throw new BlockedEndpointError(url.hostname, "not_https");
     if (!publicHosts.has(url.hostname)) {
       const reach = await findHostReach(url.hostname, options.resolveHost);
       if (reach !== "public") throw new BlockedEndpointError(url.hostname, reach);
@@ -59,7 +61,16 @@ export function createPublicEndpointFetch(options: { readonly fetch?: FetchFunct
 }
 
 /** The fetch the S3 adapter uses: guarded unless this instance allows private endpoints (a self-hosted MinIO). */
-export function selectS3Fetch(input: { readonly allowPrivateEndpoints: boolean; readonly fetch?: FetchFunction; readonly resolveHost?: ResolveHost }): FetchFunction | undefined {
+export function selectS3Fetch(input: {
+  readonly allowPrivateEndpoints: boolean;
+  readonly fetch?: FetchFunction;
+  readonly resolveHost?: ResolveHost;
+  readonly publicHosts?: Iterable<string>;
+}): FetchFunction | undefined {
   if (input.allowPrivateEndpoints) return input.fetch;
-  return createPublicEndpointFetch({ ...(input.fetch === undefined ? {} : { fetch: input.fetch }), ...(input.resolveHost === undefined ? {} : { resolveHost: input.resolveHost }) });
+  return createPublicEndpointFetch({
+    ...(input.fetch === undefined ? {} : { fetch: input.fetch }),
+    ...(input.resolveHost === undefined ? {} : { resolveHost: input.resolveHost }),
+    ...(input.publicHosts === undefined ? {} : { publicHosts: input.publicHosts }),
+  });
 }

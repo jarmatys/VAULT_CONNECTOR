@@ -63,8 +63,6 @@ function parseEndpoint(value: string, allowPrivate: boolean): Result<URL, "vault
     return err("vault.s3_endpoint_invalid");
   }
   if (!allowPrivate && (isHttp || isPrivateHost(url.hostname))) return err(isHttp ? "vault.s3_endpoint_invalid" : "vault.s3_endpoint_private");
-  // Any other port would let the form probe services that are not S3 (`URL.port` is empty for 443 on https).
-  if (!allowPrivate && url.port !== "") return err("vault.s3_endpoint_invalid");
   if (!url.pathname.endsWith("/")) url.pathname = `${url.pathname}/`;
   return ok(url);
 }

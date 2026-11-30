@@ -18,7 +18,9 @@ export type DerivedKey = { readonly ok: true; readonly keyHex: string } | { read
 export async function deriveKeyHex(password: string, salt: string, derive: typeof deriveVaultKey = deriveVaultKey): Promise<DerivedKey> {
   try {
     return { ok: true, keyHex: toHex(await derive(password, salt)) };
-  } catch {
+  } catch (error) {
+    // The user sees the alert; the cause stays in the browser's console for diagnosis (no password in it).
+    console.error("Deriving the vault key failed", error);
     return { ok: false };
   }
 }

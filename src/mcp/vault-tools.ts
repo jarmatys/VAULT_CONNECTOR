@@ -200,13 +200,14 @@ export function cutNote(text: string): string {
  */
 function resolveSearchFolder(requested: string, shared: SharedNotes): string | null {
   const isShared = (folder: string) => shared.folders.some((picked) => folder === picked || isUnderFolder(folder, picked));
-  if (isShared(requested)) return requested;
   const folders = new Set(shared.folders);
   for (const note of shared.notes) {
     const segments = note.path.split("/").slice(0, -1);
     for (let length = 1; length <= segments.length; length += 1) folders.add(segments.slice(0, length).join("/"));
   }
-  return matchFolder(requested, [...folders].filter(isShared));
+  const candidates = [...folders].filter(isShared);
+  // A folder under a pick that holds no note yet is still searchable by its exact name.
+  return matchFolder(requested, candidates) ?? (isShared(requested) ? requested : null);
 }
 
 export interface SearchAnswerInput {

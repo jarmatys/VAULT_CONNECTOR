@@ -117,6 +117,10 @@ async function readNotes(ctx: IndexContext, userId: string, pending: readonly Pe
  * compares everything copies the note again.
  */
 async function forgetMissingCopies(ctx: IndexContext, userId: string, missing: readonly PendingNote[]): Promise<void> {
-  for (const note of missing) await deleteNoteVersion(ctx.db, { userId, path: note.path, version: note.version });
-  await requestSync(ctx.db, { userId, now: ctx.clock.now(), resetCursor: true });
+  let hasForgotten = false;
+  for (const note of missing) {
+    if (await deleteNoteVersion(ctx.db, { userId, path: note.path, version: note.version })) hasForgotten = true;
+  }
+  // A row a sync removed meanwhile was not lost: its note left the source or the picks, nothing is to copy again.
+  if (hasForgotten) await requestSync(ctx.db, { userId, now: ctx.clock.now(), resetCursor: true });
 }

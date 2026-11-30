@@ -125,6 +125,8 @@ describe("connecting an S3 bucket", () => {
     };
     const connected = await connectS3Source({ db: database.db, clock, settings, fetch: s3.fetch, resolveHost }, aliceId, { ...INPUT, endpoint: "https://s3.fictional-store.test/s3" });
     expect(connected.ok).toBe(true);
+    // The pre-check's answer is reused by the probe: one lookup for the whole connect.
+    expect(resolved).toEqual(["s3.fictional-store.test"]);
     await pick(aliceId, ["Work"]);
 
     const handlerSet = createVaultSyncJobHandlers({

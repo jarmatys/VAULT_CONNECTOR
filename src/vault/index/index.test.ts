@@ -21,7 +21,7 @@ import { createFakeSource, type FakeSource } from "../testing/fake-source.ts";
 import { createVaultTestDatabase } from "../testing/test-database.ts";
 import { EMBEDDING_DIMENSIONS } from "./embedding-settings.ts";
 import { createVaultIndexJobHandlers, VAULT_INDEX_CHECK_QUEUE, VAULT_INDEX_QUEUE } from "./index-jobs.ts";
-import { getIndexProgress } from "./index-store.ts";
+import { deleteNoteVersion, getIndexProgress } from "./index-store.ts";
 import type { IndexLimits } from "./index-step.ts";
 
 const SECRET = "test-key-secret-0123456789abcdef0123";
@@ -148,6 +148,20 @@ describe("indexing synced notes", () => {
       ["Work/A.md", "alpha text"],
       ["Work/B.md", "beta text"],
     ]);
+  });
+
+  it("forgets a note row only while it holds the version the step read, and says whether one went", async () => {
+    await connect(aliceId, { "Work/A.md": "alpha text" }, ["Work"]);
+    await sync(aliceId);
+    const [note] = await listNotes(database.db, aliceId);
+    expect(note?.path).toBe("Work/A.md");
+    const version = note?.version ?? "";
+
+    expect(await deleteNoteVersion(database.db, { userId: aliceId, path: "Work/A.md", version: "an older version" })).toBe(false);
+    expect((await listNotes(database.db, aliceId)).map((row) => row.path)).toEqual(["Work/A.md"]);
+    expect(await deleteNoteVersion(database.db, { userId: aliceId, path: "Work/A.md", version })).toBe(true);
+    expect(await deleteNoteVersion(database.db, { userId: aliceId, path: "Work/A.md", version })).toBe(false);
+    expect(await listNotes(database.db, aliceId)).toEqual([]);
   });
 
   it("re-embeds every note when the model changes, through the five-minute check", async () => {
