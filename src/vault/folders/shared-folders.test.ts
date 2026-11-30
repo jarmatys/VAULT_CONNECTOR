@@ -15,6 +15,8 @@ const KNOWN = new Set(["Work", "Work/Clients", "Personal", "Personal/Health", "A
 const NOTES = { id: 501, fullName: "alice/notes", defaultBranch: "main" };
 const T0 = new Date("2026-11-17T12:00:00Z");
 const T1 = new Date("2026-11-17T13:00:00Z");
+// Stands in for a sealed key pair: the store keeps the text as it is and never opens it.
+const FICTIONAL_SEALED_KEYS = "sealed-key-pair-of-the-test";
 
 describe("a pick", () => {
   it("keeps the minimal set: duplicates and folders under a picked folder dropped, sorted", () => {
@@ -125,7 +127,7 @@ describe("the shared folders store", () => {
     await save(aliceId, ["Work"]);
     const badLocation = { endpoint: "https://s3.example.com/", region: "Not A Region", bucket: "notes", prefix: "" };
 
-    await expect(saveS3Source(database.db, { userId: aliceId, location: badLocation, sealedCredentials: "v1.key1.aXY.Y2lwaGVy", now: T1 })).rejects.toThrow();
+    await expect(saveS3Source(database.db, { userId: aliceId, location: badLocation, sealedCredentials: FICTIONAL_SEALED_KEYS, now: T1 })).rejects.toThrow();
 
     expect((await listSharedFolders(database.db, aliceId)).map((folder) => folder.path)).toEqual(["Work"]);
     expect(await findSource(database.db, aliceId)).toMatchObject({ kind: "github", repositoryId: 501 });
@@ -135,7 +137,7 @@ describe("the shared folders store", () => {
     await save(aliceId, ["Work"]);
     const location = { endpoint: "https://s3.example.com/", region: "eu-west-1", bucket: "notes", prefix: "Vault" };
 
-    const saved = await saveS3Source(database.db, { userId: aliceId, location, sealedCredentials: "v1.key1.aXY.Y2lwaGVy", now: T1 });
+    const saved = await saveS3Source(database.db, { userId: aliceId, location, sealedCredentials: FICTIONAL_SEALED_KEYS, now: T1 });
 
     expect(saved).toMatchObject({ kind: "s3", status: "connected", endpoint: "https://s3.example.com/", region: "eu-west-1", bucket: "notes", prefix: "Vault", connectedAt: T1 });
     const row = await database.db.execute<{ github_installation_id: number | null; repository_full_name: string | null }>(sql`

@@ -34,3 +34,6 @@ e4c9c57b2631c7a458434b88967e8f8f634493c2:e2e/services.ts:generic-api-key:84
 2424be72146e1782d7ea355d9b8b91dfefbbfc5b:e2e/services.ts:generic-api-key:84
 # The fictional storage key of the reviewer account tests (VC-17).
 4413bf689a359ca9fd793c98b730bc1ae8598484:src/reviewer/reviewer-account.test.ts:generic-api-key:61
+# A fictional sealed key pair in the shared-folders tests (quality-security-review-2026-11-30); replaced by plain text later.
+9bd3ce3c16e9f120ed275abd3ba81080e14701f3:src/vault/folders/shared-folders.test.ts:generic-api-key:128
+9bd3ce3c16e9f120ed275abd3ba81080e14701f3:src/vault/folders/shared-folders.test.ts:generic-api-key:138
