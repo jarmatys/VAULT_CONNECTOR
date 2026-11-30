@@ -176,7 +176,7 @@ export function isSourceCheckDue(source: StoredGithubSource, now: Date): boolean
   return now.getTime() - source.checkedAt.getTime() >= SOURCE_CHECK_INTERVAL_MS;
 }
 
-/** The account's repository as a vault source, with a read-only token of that one repository minted per call. */
+/** The account's repository as a vault source, with a read-only token of that one repository minted once per adapter. */
 export function createAccountGithubSource(ctx: Pick<GithubLinkContext, "settings" | "fetch">, source: StoredGithubSource): VaultSource {
   const callOptions = ctx.fetch === undefined ? {} : { fetch: ctx.fetch };
   return createGithubSource({

@@ -1,6 +1,7 @@
 // Where the operator's alerts go and who may open the admin pages, from the environment. Every value is the
 // operator's own and never in the repository: an instance that sets none still loads, and its alerts wait in the
 // admin list (each delivery fails with `alerts.channel_unconfigured`).
+import { readNonEmpty } from "../lib/env-values.ts";
 
 export const ALERTS_MAIL_TO_ENV = "ALERTS_MAIL_TO";
 export const ALERTS_WEBHOOK_URL_ENV = "ALERTS_WEBHOOK_URL";
@@ -23,11 +24,6 @@ export function readOperatorAlertSettings(env: Environment): OperatorAlertSettin
     webhookUrl: readHttpsUrl(env[ALERTS_WEBHOOK_URL_ENV]),
     adminEmails: env[ADMIN_EMAILS_ENV]?.trim() ?? "",
   };
-}
-
-function readNonEmpty(value: string | undefined): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed === undefined || trimmed === "" ? undefined : trimmed;
 }
 
 /** Only an https address: a webhook URL carries its own secret and must not travel in clear. */

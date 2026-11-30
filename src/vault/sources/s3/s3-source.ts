@@ -4,9 +4,9 @@
 // check notices that without a push webhook. Listing costs one request per 1 000 objects; the adapter keeps the listing
 // it made for its own lifetime (one sync step), so the cursor and the tree of one step share it. A read names the
 // version it expects (`If-Match`), so an object changed after the listing reads as gone until the next check.
-import { createHash } from "node:crypto";
 import { ok, requestBytes, type Clock, type FetchFunction, type HttpBytesFailure } from "@softure-ai/core";
 import { EMPTY_PAYLOAD_SHA256, encodeRfc3986, signRequest, type SigV4Credentials } from "@softure-ai/files/server";
+import { createListingReads, keepFirstSuccess, sortByPath, toListingCursor } from "../listing.ts";
 import { toSourceFailure, type SourceErrorCode, type SourceFile, type SourceResult, type SourceSnapshot, type VaultSource } from "../source.ts";
 import { parseListObjectsPage } from "./s3-listing.ts";
 import type { S3Location } from "./s3-location.ts";
@@ -33,7 +33,6 @@ export function createS3Source(options: S3SourceOptions): VaultSource & { readon
   const { location } = options;
   const keyPrefix = location.prefix === "" ? "" : `${location.prefix}/`;
   const maxObjects = options.maxObjects ?? DEFAULT_MAX_OBJECTS;
-  let listing: Promise<SourceResult<SourceSnapshot>> | null = null;
 
   function objectUrl(key: string, query: Readonly<Record<string, string>> = {}): URL {
     const path = key === "" ? "" : key.split("/").map(encodeRfc3986).join("/");
@@ -90,38 +89,16 @@ export function createS3Source(options: S3SourceOptions): VaultSource & { readon
       if (files.length > maxObjects) return toSourceFailure("source.too_large");
       token = page.value.nextToken;
     } while (token !== null);
-    files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-    return ok({ cursor: toCursor(files), files });
-  }
-
-  function readListing(): Promise<SourceResult<SourceSnapshot>> {
-    listing ??= listAll().then((result) => {
-      // A failed listing is not kept: the next call tries again.
-      if (!result.ok) listing = null;
-      return result;
-    });
-    return listing;
+    sortByPath(files);
+    return ok({ cursor: toListingCursor("s3", files), files });
   }
 
   return {
     kind: "s3",
-
-    async getCursor() {
-      const snapshot = await readListing();
-      return snapshot.ok ? ok(snapshot.value.cursor) : snapshot;
-    },
-
-    listTree: readListing,
+    ...createListingReads(keepFirstSuccess(listAll)),
 
     async readFile(file) {
       return get(objectUrl(`${keyPrefix}${file.path}`), { headers: { "if-match": `"${file.version}"` }, maxBytes: options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES });
-    },
-
-    async listChangesSince(cursor) {
-      const snapshot = await readListing();
-      if (!snapshot.ok) return snapshot;
-      // The listing is the difference: the sync diffs it against its copies, so nothing finer is listed here.
-      return ok(snapshot.value.cursor === cursor ? { kind: "changes", cursor, changes: [] } : { kind: "full_resync", cursor: snapshot.value.cursor });
     },
 
     /** One listing call of one key: whether the endpoint, the bucket and the keys answer, before anything is stored. */
@@ -130,13 +107,6 @@ export function createS3Source(options: S3SourceOptions): VaultSource & { readon
       return page.ok ? ok(undefined) : page;
     },
   };
-}
-
-/** `s3-` and the SHA-256 of the sorted `path\tversion` lines: equal listings, equal cursors. */
-function toCursor(files: readonly SourceFile[]): string {
-  const hash = createHash("sha256");
-  for (const file of files) hash.update(`${file.path}\t${file.version}\n`);
-  return `s3-${hash.digest("hex")}`;
 }
 
 /**

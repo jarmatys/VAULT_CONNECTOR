@@ -89,7 +89,8 @@ export async function runSyncStep(ctx: SyncContext, input: { readonly userId: st
   if (source === null) return removeOrphanedCopies(ctx, { ...input, storage, limits });
   if (source.status === "disconnected") return { kind: "disconnected" };
   const now = ctx.clock.now();
-  const lease = await acquireSyncLease(ctx.db, { userId: input.userId, now, until: new Date(now.getTime() + limits.leaseMs) });
+  const leaseUntil = new Date(now.getTime() + limits.leaseMs);
+  const lease = await acquireSyncLease(ctx.db, { userId: input.userId, now, until: leaseUntil });
   if (lease === null) {
     await requestSync(ctx.db, { userId: input.userId, now });
     return { kind: "busy" };
@@ -109,7 +110,7 @@ export async function runSyncStep(ctx: SyncContext, input: { readonly userId: st
     }
     return await stepRun(ctx, { userId: input.userId, run, reader, storage, limits });
   } finally {
-    await releaseSyncLease(ctx.db, input.userId);
+    await releaseSyncLease(ctx.db, { userId: input.userId, until: leaseUntil });
   }
 }
 
@@ -170,17 +171,26 @@ async function stepRun(
   const items = await takeItems(ctx.db, { runId: run.id, limit: limits.maxFiles });
   const startedAt = ctx.clock.now().getTime();
   let stop: SyncStepResult | null = null;
+  let hasThrown = false;
   let next = 0;
   const worker = async (): Promise<void> => {
-    while (stop === null && next < items.length && ctx.clock.now().getTime() - startedAt < limits.maxMs) {
+    while (stop === null && !hasThrown && next < items.length && ctx.clock.now().getTime() - startedAt < limits.maxMs) {
       const item = items[next];
       next += 1;
       if (item === undefined) return;
-      const outcome = await handleItem(ctx, { ...input, item });
-      if (outcome.kind === "stop") stop ??= outcome.result;
+      try {
+        const outcome = await handleItem(ctx, { ...input, item });
+        if (outcome.kind === "stop") stop ??= outcome.result;
+      } catch (error) {
+        // The other workers finish their item and take no new one; the step rejects once all have settled.
+        hasThrown = true;
+        throw error;
+      }
     }
   };
-  await Promise.all(Array.from({ length: Math.max(1, limits.concurrency) }, worker));
+  const settled = await Promise.allSettled(Array.from({ length: Math.max(1, limits.concurrency) }, worker));
+  const thrown = settled.find((result) => result.status === "rejected");
+  if (thrown !== undefined) throw thrown.reason;
   if (stop !== null) return stop;
   if (await hasItems(ctx.db, run.id)) {
     await ctx.continueSync(input.userId);

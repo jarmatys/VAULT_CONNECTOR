@@ -427,7 +427,7 @@ export const en = {
       unconfigured: "This instance has no note store set up, so notes cannot be read. The operator has to configure it.",
       noteRequired: "Give the path of a note, e.g. Projects/Plan.md. vault_index lists them.",
       noteNotFound: "No shared note at {path}. Check the path (case, the .md ending) in vault_index; only notes in the shared folders can be read.",
-      noteMissing: "The note {path} is listed but its copy is not there yet. Try again after the next sync (vault_status).",
+      noteMissing: "This listed note has no copy yet; try again after the next sync (vault_status). The note: {path}",
       noteCut: "[cut: the note is longer than {max} characters]",
       folderUnknown: "No shared folder by that name. The top folders are listed below.",
       indexHeader: "Table of contents: {notes} in the shared folders (last sync {syncedAt} UTC).",

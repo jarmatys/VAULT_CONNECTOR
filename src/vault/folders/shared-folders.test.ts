@@ -8,7 +8,7 @@ import { createVaultTestDatabase } from "../testing/test-database.ts";
 import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { vault } from "../module.ts";
-import { deleteSource, saveGithubSource } from "../sources/store.ts";
+import { deleteSource, findSource, saveGithubSource, saveS3Source } from "../sources/store.ts";
 import { isPathShared, listSharedFolders, normalizeFolderPicks, saveSharedFolders } from "./shared-folders.ts";
 
 const KNOWN = new Set(["Work", "Work/Clients", "Personal", "Personal/Health", "Archive"]);
@@ -86,6 +86,20 @@ describe("the shared folders store", () => {
     expect((await listSharedFolders(database.db, aliceId)).map((folder) => folder.path)).toEqual(["Work"]);
   });
 
+  it("refuses picks read from a source that was replaced since, and changes nothing", async () => {
+    await save(aliceId, ["Work"]);
+    const readFrom = (await findSource(database.db, aliceId))?.connectedAt;
+    expect(readFrom).toEqual(T0);
+    await saveGithubSource(database.db, { userId: aliceId, installationId: 7, repository: { id: 502, fullName: "alice/other", defaultBranch: "main" }, now: T1 });
+
+    const stale = await saveSharedFolders(database.db, { userId: aliceId, paths: ["Archive"], knownFolders: KNOWN, now: T1, sourceConnectedAt: T0 });
+    expect(stale).toEqual({ ok: false, error: "vault.folder_unknown" });
+    expect(await listSharedFolders(database.db, aliceId)).toEqual([]);
+
+    const fresh = await saveSharedFolders(database.db, { userId: aliceId, paths: ["Archive"], knownFolders: KNOWN, now: T1, sourceConnectedAt: T1 });
+    expect(fresh).toEqual({ ok: true, value: ["Archive"] });
+  });
+
   it("leaves another account's picks untouched", async () => {
     await save(bobId, ["Personal"]);
     await save(aliceId, ["Work"]);
@@ -105,6 +119,29 @@ describe("the shared folders store", () => {
     await deleteSource(database.db, aliceId);
     expect(await listSharedFolders(database.db, aliceId)).toEqual([]);
     expect(await save(aliceId, ["Work"])).toEqual({ ok: false, error: "vault.folder_no_source" });
+  });
+
+  it("keeps the picks and the source when replacing the source fails half way", async () => {
+    await save(aliceId, ["Work"]);
+    const badLocation = { endpoint: "https://s3.example.com/", region: "Not A Region", bucket: "notes", prefix: "" };
+
+    await expect(saveS3Source(database.db, { userId: aliceId, location: badLocation, sealedCredentials: "v1.key1.aXY.Y2lwaGVy", now: T1 })).rejects.toThrow();
+
+    expect((await listSharedFolders(database.db, aliceId)).map((folder) => folder.path)).toEqual(["Work"]);
+    expect(await findSource(database.db, aliceId)).toMatchObject({ kind: "github", repositoryId: 501 });
+  });
+
+  it("replaces a source of another kind with its own fields only, and clears the picks", async () => {
+    await save(aliceId, ["Work"]);
+    const location = { endpoint: "https://s3.example.com/", region: "eu-west-1", bucket: "notes", prefix: "Vault" };
+
+    const saved = await saveS3Source(database.db, { userId: aliceId, location, sealedCredentials: "v1.key1.aXY.Y2lwaGVy", now: T1 });
+
+    expect(saved).toMatchObject({ kind: "s3", status: "connected", endpoint: "https://s3.example.com/", region: "eu-west-1", bucket: "notes", prefix: "Vault", connectedAt: T1 });
+    const row = await database.db.execute<{ github_installation_id: number | null; repository_full_name: string | null }>(sql`
+      SELECT github_installation_id, repository_full_name FROM vault.sources WHERE user_id = ${aliceId}`);
+    expect(row.rows).toEqual([{ github_installation_id: null, repository_full_name: null }]);
+    expect(await listSharedFolders(database.db, aliceId)).toEqual([]);
   });
 
   it("holds the path rules in the database too", async () => {

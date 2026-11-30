@@ -54,7 +54,7 @@ import { vault } from "./src/vault/module.ts";
 import { VAULT_ERASE_QUEUES, VAULT_ERASE_SCHEDULES } from "./src/vault/erase/erase-queues.ts";
 import { VAULT_PURGE_QUEUES, VAULT_PURGE_SCHEDULES } from "./src/vault/limits/lapsed-queues.ts";
 import { VAULT_INDEX_QUEUES, VAULT_INDEX_SCHEDULES } from "./src/vault/index/index-queues.ts";
-import { VAULT_RATE_LIMIT_BUCKETS } from "./src/vault/sources/s3/rate-limit.ts";
+import { VAULT_RATE_LIMIT_BUCKETS } from "./src/vault/sources/rate-limit.ts";
 import { VAULT_SYNC_QUEUE, VAULT_SYNC_QUEUES, VAULT_SYNC_SCHEDULES } from "./src/vault/sync/sync-queues.ts";
 import { readHost, readSettings, type MailTransport } from "./src/settings.ts";
 import { AGENT_READY_DESCRIPTION, AGENT_READY_NAME, AGENT_READY_PROVIDER, DOCS_SITEMAP_ENTRIES, HEALTH_PATH } from "./src/docs/agent-discovery.ts";

@@ -8,7 +8,8 @@ import type { Queryable } from "@softure-ai/db";
 import type { FileStorage } from "@softure-ai/files";
 import type { Embedder } from "@softure-ai/llm";
 import { createAccountNoteStorage } from "../storage/note-storage.ts";
-import { clearIndexFailure, listPendingNotes, recordIndexFailure, replaceNotePassages, type IndexedPassage, type PendingNote } from "./index-store.ts";
+import { requestSync } from "../sync/sync-store.ts";
+import { clearIndexFailure, deleteNoteVersion, listPendingNotes, recordIndexFailure, replaceNotePassages, type IndexedPassage, type PendingNote } from "./index-store.ts";
 import { describePassage, splitIntoPassages, type Passage } from "./split-into-passages.ts";
 
 export interface IndexLimits {
@@ -56,7 +57,8 @@ export async function runIndexStep(ctx: IndexContext, input: { readonly userId: 
     await clearIndexFailure(ctx.db, input.userId);
     return { kind: "idle" };
   }
-  const read = await readNotes(ctx, input.userId, pending, limits.maxMs);
+  const { read, missing } = await readNotes(ctx, input.userId, pending, limits.maxMs);
+  if (missing.length > 0) await forgetMissingCopies(ctx, input.userId, missing);
   const texts = read.flatMap((entry) => entry.passages.map((passage) => describePassage(entry.note.title, passage)));
   let vectors: readonly (readonly number[])[] | null = null;
   if (ctx.embedder !== null && texts.length > 0) {
@@ -80,22 +82,41 @@ export async function runIndexStep(ctx: IndexContext, input: { readonly userId: 
     await replaceNotePassages(ctx.db, { userId: input.userId, path: entry.note.path, version: entry.note.version, model, passages, now: ctx.clock.now() });
   }
   await clearIndexFailure(ctx.db, input.userId);
-  const continued = pending.length === limits.maxNotes || read.length < pending.length;
+  const continued = pending.length === limits.maxNotes || read.length + missing.length < pending.length;
   if (continued) await ctx.continueIndex(input.userId);
   return { kind: "indexed", notes: read.length, continued };
 }
 
+interface ReadOutcome {
+  readonly read: readonly ReadNote[];
+  /** Notes whose copy is missing from the store: not indexed. */
+  readonly missing: readonly PendingNote[];
+}
+
 /** Reads and splits the notes in order, stopping before a note once `maxMs` has passed (always at least one). */
-async function readNotes(ctx: IndexContext, userId: string, pending: readonly PendingNote[], maxMs: number): Promise<ReadNote[]> {
+async function readNotes(ctx: IndexContext, userId: string, pending: readonly PendingNote[], maxMs: number): Promise<ReadOutcome> {
   const storage = createAccountNoteStorage(ctx.storage, ctx.keySecret, userId);
   const startedAt = ctx.clock.now().getTime();
   const read: ReadNote[] = [];
+  const missing: PendingNote[] = [];
   for (const note of pending) {
-    if (read.length > 0 && ctx.clock.now().getTime() - startedAt >= maxMs) break;
+    if (read.length + missing.length > 0 && ctx.clock.now().getTime() - startedAt >= maxMs) break;
     const bytes = await storage.readNote(note.path);
-    // A copy missing from the store is indexed as empty; the next sync writes it again and changes its version.
-    const text = bytes === null ? "" : new TextDecoder().decode(bytes);
-    read.push({ note, passages: splitIntoPassages(text) });
+    if (bytes === null) {
+      missing.push(note);
+      continue;
+    }
+    read.push({ note, passages: splitIntoPassages(new TextDecoder().decode(bytes)) });
   }
-  return read;
+  return { read, missing };
+}
+
+/**
+ * A copy missing from the store has nothing to index. Its row goes (its passages with it), so search never answers a
+ * note that cannot be read, and a full sync is asked for: the source's cursor has not moved, so only a sync that
+ * compares everything copies the note again.
+ */
+async function forgetMissingCopies(ctx: IndexContext, userId: string, missing: readonly PendingNote[]): Promise<void> {
+  for (const note of missing) await deleteNoteVersion(ctx.db, { userId, path: note.path, version: note.version });
+  await requestSync(ctx.db, { userId, now: ctx.clock.now(), resetCursor: true });
 }

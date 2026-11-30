@@ -122,7 +122,7 @@ describe("deleting an account", () => {
     expect((await callTools(aliceToken)).text).toContain("ALICE-WORK");
     const before = await countRowsOf(aliceId);
     expect(before).toMatchObject({ "vault.sources": 1, "vault.shared_folders": 1, "vault.notes": 2, "connector.profiles": 1 });
-    expect(before["vault.passages"]).toBeGreaterThan(0);
+    expect(before["vault.passages"]).toBe(2);
     expect(before["mcp.access_tokens"]).toBe(1);
     expect(objectsUnder(aliceId)).toHaveLength(2);
     const bobObjects = objectsUnder(bobId);
@@ -185,12 +185,12 @@ describe("the erase job", () => {
     expect((await eraseUserData(ctx, aliceId)).ok).toBe(true);
     fixture.clock.advance((ERASE_DELAY_SECONDS + 1) * 1000);
     fixture.storage.setFailing(true);
-    expect((await runEraseJobs()).retried).toBeGreaterThan(0);
+    expect((await runEraseJobs()).retried).toBe(2);
     expect(await listQueuedErasures(ctx.db, { limit: 10 })).toHaveLength(2);
     fixture.storage.setFailing(false);
     fixture.clock.advance(2 * 3600 * 1000);
     const unconfigured = await runDueJobs(ctx, { handlers: createVaultEraseJobHandlers({ storage: null }), queues: [VAULT_ERASE_QUEUE], random: () => 0 });
-    expect(unconfigured.failed).toBeGreaterThan(0);
+    expect(unconfigured.failed).toBe(2);
     expect(await listQueuedErasures(ctx.db, { limit: 10 })).toHaveLength(2);
   });
 });

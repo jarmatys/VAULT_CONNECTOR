@@ -14,7 +14,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import config from "../../../softure.config.ts";
 import { saveSharedFolders } from "../folders/shared-folders.ts";
 import { saveGithubSource } from "../sources/store.ts";
+import { createAccountNoteStorage } from "../storage/note-storage.ts";
 import { createVaultSyncJobHandlers, enqueueVaultSync, VAULT_SYNC_QUEUE } from "../sync/sync-jobs.ts";
+import { listNotes } from "../sync/sync-store.ts";
 import { createFakeSource, type FakeSource } from "../testing/fake-source.ts";
 import { createVaultTestDatabase } from "../testing/test-database.ts";
 import { EMBEDDING_DIMENSIONS } from "./embedding-settings.ts";
@@ -124,6 +126,28 @@ describe("indexing synced notes", () => {
 
     expect((await readPassages(aliceId)).map((row) => [row.path, row.body])).toEqual([["Work/A.md", "second text"]]);
     expect((await readPassages(bobId)).map((row) => [row.path, row.body])).toEqual([["Work/A.md", "bob text"]]);
+  });
+
+  it("indexes no note whose copy is missing from the store, and has the next sync copy it again", async () => {
+    await connect(aliceId, { "Work/A.md": "alpha text", "Work/B.md": "beta text" }, ["Work"]);
+    await sync(aliceId);
+    await createAccountNoteStorage(storage, SECRET, aliceId).deleteNote("Work/A.md");
+
+    await index(null);
+
+    expect((await readPassages(aliceId)).map((row) => [row.path, row.body])).toEqual([["Work/B.md", "beta text"]]);
+    expect((await listNotes(database.db, aliceId)).map((note) => note.path)).toEqual(["Work/B.md"]);
+    const state = await database.db.execute<{ requested: boolean; synced_cursor: string | null }>(sql`
+      SELECT sync_requested_at IS NOT NULL AS requested, synced_cursor FROM vault.sources WHERE user_id = ${aliceId}`);
+    expect(state.rows).toEqual([{ requested: true, synced_cursor: null }]);
+
+    await sync(aliceId);
+    await index(null);
+
+    expect((await readPassages(aliceId)).map((row) => [row.path, row.body])).toEqual([
+      ["Work/A.md", "alpha text"],
+      ["Work/B.md", "beta text"],
+    ]);
   });
 
   it("re-embeds every note when the model changes, through the five-minute check", async () => {

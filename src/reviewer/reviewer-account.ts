@@ -107,7 +107,7 @@ async function prepareVault(
   if (picker.kind !== "ready") return err("reviewer.vault_unreachable");
   const folders = picker.tree.folders.map((folder) => folder.path);
   if (folders.length === 0) return err("reviewer.vault_empty");
-  const saved = await saveSharedFolders(ctx.db, { userId, paths: folders, knownFolders: picker.tree.paths, now: ctx.clock.now() });
+  const saved = await saveSharedFolders(ctx.db, { userId, paths: folders, knownFolders: picker.tree.paths, now: ctx.clock.now(), sourceConnectedAt: picker.source.connectedAt });
   if (!saved.ok) return err("reviewer.vault_unreachable");
   await enqueueVaultSync(ctx, { userId, trigger: "picks" });
 

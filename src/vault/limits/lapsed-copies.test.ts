@@ -102,7 +102,7 @@ describe("an account whose access ended", () => {
     expect(await purgeLapsedAccounts(ctx, { readKeySecret: () => SECRET, env: LIMITED })).toEqual([]);
     await sync();
     expect((await listNotes(database.db, userId)).map((note) => note.path)).toEqual(["Work/A.md", "Work/B.md", "Work/C.md"]);
-    expect((await countRows()).passages).toBeGreaterThan(0);
+    expect((await countRows()).passages).toBe(3);
   });
 
   it("loses its copies, index and objects after the grace period, and keeps its source, picks and run history", async () => {

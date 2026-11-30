@@ -4,8 +4,8 @@
 // check notices an added, changed, renamed or removed note. The adapter opens one session per lifetime (one sync step),
 // lists every record from version 0, decrypts the paths, and pulls a file by the record id the listing named; a record
 // that is no longer the file's newest reads as not found. Folders and deleted records are not files.
-import { createHash } from "node:crypto";
 import { ok } from "@softure-ai/core";
+import { createListingReads, keepFirstSuccess, sortByPath, toListingCursor } from "../listing.ts";
 import { toSourceFailure, type SourceFile, type SourceResult, type SourceSnapshot, type VaultSource } from "../source.ts";
 import { isAllowedSocketHost } from "./sync-api.ts";
 import { CONTENT_OVERHEAD_BYTES, createVaultCipher, type EncryptionVersion, type VaultCipher } from "./sync-crypto.ts";
@@ -50,7 +50,6 @@ export function createHeadlessSyncSource(options: HeadlessSyncSourceOptions): He
   const maxFileBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
   let cipher: Promise<VaultCipher> | null = null;
   let session: SyncSession | null = null;
-  let listing: Promise<SourceResult<Listing>> | null = null;
 
   function readCipher(): Promise<VaultCipher> {
     cipher ??= createVaultCipher(options.key, options.vault.salt, options.vault.encryptionVersion);
@@ -95,16 +94,15 @@ export function createHeadlessSyncSource(options: HeadlessSyncSourceOptions): He
       uids.set(path, record.uid);
       if (files.length > maxFiles) return toSourceFailure("source.too_large");
     }
-    files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-    return ok({ snapshot: { cursor: toCursor(files), files }, uids });
+    sortByPath(files);
+    return ok({ snapshot: { cursor: toListingCursor("headless-sync", files), files }, uids });
   }
 
-  function readListing(): Promise<SourceResult<Listing>> {
-    listing ??= listAll().then((result) => {
-      if (!result.ok) listing = null;
-      return result;
-    });
-    return listing;
+  const readListing = keepFirstSuccess(listAll);
+
+  async function readSnapshot(): Promise<SourceResult<SourceSnapshot>> {
+    const listed = await readListing();
+    return listed.ok ? ok(listed.value.snapshot) : listed;
   }
 
   async function pull(uid: number): Promise<SourceResult<Uint8Array>> {
@@ -121,16 +119,7 @@ export function createHeadlessSyncSource(options: HeadlessSyncSourceOptions): He
 
   return {
     kind: "headless-sync",
-
-    async getCursor() {
-      const listed = await readListing();
-      return listed.ok ? ok(listed.value.snapshot.cursor) : listed;
-    },
-
-    async listTree() {
-      const listed = await readListing();
-      return listed.ok ? ok(listed.value.snapshot) : listed;
-    },
+    ...createListingReads(readSnapshot),
 
     async readFile(file) {
       const listed = await readListing();
@@ -142,14 +131,6 @@ export function createHeadlessSyncSource(options: HeadlessSyncSourceOptions): He
       const plain = await (await readCipher()).decryptContent(encrypted.value);
       if (plain === null) return toSourceFailure("source.unexpected");
       return plain.byteLength > maxFileBytes ? toSourceFailure("source.too_large") : ok(plain);
-    },
-
-    async listChangesSince(cursor) {
-      const listed = await readListing();
-      if (!listed.ok) return listed;
-      const current = listed.value.snapshot.cursor;
-      // The listing is the difference: the sync diffs it against its copies, so nothing finer is listed here.
-      return ok(current === cursor ? { kind: "changes", cursor, changes: [] } : { kind: "full_resync", cursor: current });
     },
 
     /** One session: whether the token and the key open the vault, before anything is stored. */
@@ -167,11 +148,4 @@ export function createHeadlessSyncSource(options: HeadlessSyncSourceOptions): He
 function isVaultPath(path: string): boolean {
   if (path === "" || path.length > 1024 || path.startsWith("/") || path.includes("\\") || path.includes("\0")) return false;
   return path.split("/").every((part) => part !== "" && part !== "." && part !== "..");
-}
-
-/** `headless-sync-` and the SHA-256 of the sorted `path\tuid` lines: equal listings, equal cursors. */
-function toCursor(files: readonly SourceFile[]): string {
-  const hash = createHash("sha256");
-  for (const file of files) hash.update(`${file.path}\t${file.version}\n`);
-  return `headless-sync-${hash.digest("hex")}`;
 }

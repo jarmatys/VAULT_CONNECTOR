@@ -3,6 +3,7 @@
 // Without a store and a secret the sync is not configured: nothing is enqueued and the panel can say so.
 import type { FileStorage } from "@softure-ai/files";
 import { createLocalStorage, createS3Storage } from "@softure-ai/files/server";
+import { isHttpUrl, readNonEmpty } from "../../lib/env-values.ts";
 
 export const VAULT_S3_ENDPOINT_ENV = "VAULT_S3_ENDPOINT";
 export const VAULT_S3_BUCKET_ENV = "VAULT_S3_BUCKET";
@@ -57,18 +58,4 @@ export function createVaultStorage(location: VaultStorageLocation): FileStorage 
     accessKeyIdEnv: VAULT_S3_ACCESS_KEY_ID_ENV,
     secretAccessKeyEnv: VAULT_S3_SECRET_ACCESS_KEY_ENV,
   });
-}
-
-function isHttpUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:";
-  } catch {
-    return false;
-  }
-}
-
-function readNonEmpty(value: string | undefined): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed === undefined || trimmed === "" ? undefined : trimmed;
 }

@@ -6,6 +6,7 @@ import { createTestAccount } from "@softure-ai/auth/testing";
 import { createTestClock, type TestClock } from "@softure-ai/core";
 import type { TestDatabase } from "@softure-ai/db/testing";
 import { createVaultTestDatabase } from "../testing/test-database.ts";
+import type { FileStorage } from "@softure-ai/files";
 import { createMemoryStorage, type MemoryStorage } from "@softure-ai/files/testing";
 import { listJobs, runDueJobs } from "@softure-ai/jobs/testing";
 import { sql } from "drizzle-orm";
@@ -14,6 +15,7 @@ import { saveSharedFolders } from "../folders/shared-folders.ts";
 import config from "../../../softure.config.ts";
 import { deleteSource, findSource, saveGithubSource } from "../sources/store.ts";
 import { createAccountNoteStorage, deriveAccountPrefix, getNoteKey } from "../storage/note-storage.ts";
+import type { VaultSource } from "../sources/source.ts";
 import { createFakeSource, type FakeSource } from "../testing/fake-source.ts";
 import { createVaultSyncJobHandlers, enqueueVaultSync, VAULT_SYNC_QUEUE } from "./sync-jobs.ts";
 import { runSyncStep, type SyncContext } from "./sync-step.ts";
@@ -257,6 +259,72 @@ describe("the background budget", () => {
     expect(source.calls.getCursor).toBe(0);
     const row = await database.db.execute<{ requested: boolean }>(sql`SELECT sync_requested_at IS NOT NULL AS requested FROM vault.sources WHERE user_id = ${aliceId}`);
     expect(row.rows[0]?.requested).toBe(true);
+  });
+});
+
+describe("a step that fails", () => {
+  it("lets every worker settle and starts no new item before it rejects with the first error", async () => {
+    const files: Record<string, string> = {};
+    for (let index = 0; index < 12; index += 1) files[`Work/N${String(index).padStart(2, "0")}.md`] = `# ${String(index)}`;
+    const source = await connect(aliceId, files, ["Work"]);
+    let writesStarted = 0;
+    let writesInFlight = 0;
+    const failing: FileStorage = {
+      ...storage,
+      async put(body, key) {
+        writesStarted += 1;
+        if (writesStarted === 1) throw new Error("store refused the write");
+        writesInFlight += 1;
+        try {
+          await new Promise((resolve) => setTimeout(resolve, 30));
+          await storage.put(body, key);
+        } finally {
+          writesInFlight -= 1;
+        }
+      },
+    };
+    const ctx: SyncContext = { db: database.db, clock, storage: failing, keySecret: SECRET, openSource: () => source, continueSync: async () => {}, limits: { concurrency: 4 } };
+
+    await expect(runSyncStep(ctx, { userId: aliceId, trigger: "webhook" })).rejects.toThrow("store refused the write");
+
+    expect(writesInFlight).toBe(0);
+    expect(writesStarted).toBe(4);
+    expect(source.calls.readFile).toBe(4);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(writesStarted).toBe(4);
+    expect(storage.objects().size).toBe(3);
+    expect(await acquireSyncLease(database.db, { userId: aliceId, now: clock.now(), until: new Date(clock.now().getTime() + 60_000) })).not.toBeNull();
+  });
+
+  it("does not free the lease of a step that took over after its own lease ran out", async () => {
+    const source = await connect(aliceId, VAULT, ["Work"]);
+    let resumeCursor: () => void = () => {};
+    const cursorRead = new Promise<void>((resolve) => {
+      resumeCursor = resolve;
+    });
+    let cursorAsked: () => void = () => {};
+    const cursorStarted = new Promise<void>((resolve) => {
+      cursorAsked = resolve;
+    });
+    const slow: VaultSource = {
+      ...source,
+      async getCursor() {
+        cursorAsked();
+        await cursorRead;
+        return source.getCursor();
+      },
+    };
+    const ctx: SyncContext = { db: database.db, clock, storage, keySecret: SECRET, openSource: () => slow, continueSync: async () => {}, limits: { leaseMs: 60_000 } };
+
+    const stale = runSyncStep(ctx, { userId: aliceId, trigger: "webhook" });
+    await cursorStarted;
+    clock.advance(61_000);
+    const newer = await acquireSyncLease(database.db, { userId: aliceId, now: clock.now(), until: new Date(clock.now().getTime() + 60_000) });
+    expect(newer).not.toBeNull();
+    resumeCursor();
+    await stale;
+
+    expect(await acquireSyncLease(database.db, { userId: aliceId, now: clock.now(), until: new Date(clock.now().getTime() + 60_000) })).toBeNull();
   });
 });
 

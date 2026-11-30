@@ -11,7 +11,7 @@ import { redirect } from "next/navigation";
 import { getRequestDatabase } from "../../../../../auth/module-context.ts";
 import { readS3SourceSettings } from "../../../../../vault/settings.ts";
 import { connectS3Source } from "../../../../../vault/sources/s3/connect.ts";
-import { S3_CONNECT_RATE_LIMIT_BUCKET } from "../../../../../vault/sources/s3/rate-limit.ts";
+import { S3_CONNECT_RATE_LIMIT_BUCKET } from "../../../../../vault/sources/rate-limit.ts";
 import { S3_LINKED_PATH, S3_SOURCE_PATH } from "../../../../../vault/sources/source-paths.ts";
 import { readVaultStorageSettings } from "../../../../../vault/storage/storage-settings.ts";
 import { enqueueVaultSync } from "../../../../../vault/sync/sync-jobs.ts";

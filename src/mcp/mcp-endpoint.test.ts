@@ -187,7 +187,7 @@ describe("connecting an assistant over OAuth", () => {
     const missing = await callTool(carol, "get_note", { path: `${TRAP_FOLDER}/Trap.md` });
     expect(missing).toEqual({
       isError: true,
-      text: `The note ${UNTRUSTED_OPEN}\n${defuseMarkers(`${TRAP_FOLDER}/Trap.md`)}\n${UNTRUSTED_CLOSE} is listed but its copy is not there yet. Try again after the next sync (vault_status).`,
+      text: `This listed note has no copy yet; try again after the next sync (vault_status). The note: ${UNTRUSTED_OPEN}\n${defuseMarkers(`${TRAP_FOLDER}/Trap.md`)}\n${UNTRUSTED_CLOSE}`,
     });
     expect(missing.text.split(UNTRUSTED_CLOSE)).toHaveLength(2);
   });
