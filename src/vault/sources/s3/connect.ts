@@ -3,14 +3,14 @@
 // to the bucket, ever; the form asks for a read-only key, and the product only lists and reads.
 import { err, ok, type Clock, type FetchFunction, type Result } from "@softure-ai/core";
 import type { Queryable } from "@softure-ai/db";
-import type { ResolveHost } from "@softure-ai/security/server";
+import { findHostReach, type ResolveHost } from "@softure-ai/security/server";
 import type { S3SourceSettings } from "../../settings.ts";
 import type { SourceErrorCode } from "../source.ts";
 import { saveS3Source, type StoredS3Source } from "../store.ts";
 import { sealS3Credentials } from "./s3-credentials.ts";
 import { parseS3Location, type S3LocationErrorCode } from "./s3-location.ts";
 import { createS3Source } from "./s3-source.ts";
-import { findHostReach, selectS3Fetch } from "./public-fetch.ts";
+import { selectS3Fetch } from "./s3-fetch.ts";
 
 export interface S3ConnectInput {
   readonly endpoint: string;
@@ -69,7 +69,7 @@ export async function connectS3Source(ctx: S3ConnectContext, userId: string, inp
   const { allowPrivateEndpoints } = ctx.settings;
   // A host name that resolves to the server's own network is refused by name, not as an unreachable bucket.
   const { hostname } = location.value.endpoint;
-  const reach = allowPrivateEndpoints ? "public" : await findHostReach(hostname, ctx.resolveHost);
+  const reach = allowPrivateEndpoints ? "public" : await findHostReach(hostname, ctx.resolveHost === undefined ? {} : { resolveHost: ctx.resolveHost });
   if (reach === "private") return err("vault.s3_endpoint_private");
   const fetch = selectS3Fetch({
     allowPrivateEndpoints,
