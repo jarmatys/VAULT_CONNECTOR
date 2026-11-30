@@ -5,6 +5,7 @@
 import { createTestAccount } from "@softure-ai/auth/testing";
 import { createTestClock, type TestClock } from "@softure-ai/core";
 import type { TestDatabase } from "@softure-ai/db/testing";
+import type { FileStorage } from "@softure-ai/files";
 import { createMemoryStorage, type MemoryStorage } from "@softure-ai/files/testing";
 import { listJobs, runDueJobs } from "@softure-ai/jobs/testing";
 import { createEmbedder, type Embedder } from "@softure-ai/llm";
@@ -148,6 +149,28 @@ describe("indexing synced notes", () => {
       ["Work/A.md", "alpha text"],
       ["Work/B.md", "beta text"],
     ]);
+  });
+
+  it("asks for no full sync when a sync removed the missing copy's row meanwhile", async () => {
+    await connect(aliceId, { "Work/A.md": "alpha text" }, ["Work"]);
+    await sync(aliceId);
+    const cursorBefore = await database.db.execute<{ synced_cursor: string | null }>(sql`SELECT synced_cursor FROM vault.sources WHERE user_id = ${aliceId}`);
+    expect(cursorBefore.rows[0]?.synced_cursor).not.toBeNull();
+    await createAccountNoteStorage(storage, SECRET, aliceId).deleteNote("Work/A.md");
+    // The note left the source: a sync deletes the object, then the row, while the step is reading.
+    const racing: FileStorage = {
+      ...storage,
+      get: async (key, range) => {
+        await database.db.execute(sql`DELETE FROM vault.notes WHERE user_id = ${aliceId}`);
+        return storage.get(key, range);
+      },
+    };
+    const handlers = createVaultIndexJobHandlers({ storage: { storage: racing, keySecret: SECRET }, embedder: null });
+    await runDueJobs(jobsContext(), { handlers, queues: [VAULT_INDEX_QUEUE], random: () => 0 });
+
+    const state = await database.db.execute<{ requested: boolean; synced_cursor: string | null }>(sql`
+      SELECT sync_requested_at IS NOT NULL AS requested, synced_cursor FROM vault.sources WHERE user_id = ${aliceId}`);
+    expect(state.rows).toEqual([{ requested: false, synced_cursor: cursorBefore.rows[0]?.synced_cursor ?? null }]);
   });
 
   it("forgets a note row only while it holds the version the step read, and says whether one went", async () => {

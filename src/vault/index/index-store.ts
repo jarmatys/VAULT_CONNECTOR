@@ -79,9 +79,8 @@ export async function replaceNotePassages(
 
 /**
  * Deletes a note's row, its passages with it (the foreign key cascades), when it still has `version`: a newer copy
- * written meanwhile stays.
+ * written meanwhile stays. Answers whether a row went.
  */
-/** Deletes the note's row when it still holds `version`; answers whether a row went. */
 export async function deleteNoteVersion(db: Queryable, input: { readonly userId: string; readonly path: string; readonly version: string }): Promise<boolean> {
   const result = await db.execute<{ path: string }>(sql`
     DELETE FROM vault.notes WHERE user_id = ${input.userId} AND path = ${input.path} AND version = ${input.version} RETURNING path`);

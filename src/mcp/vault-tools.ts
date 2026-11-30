@@ -194,9 +194,9 @@ export function cutNote(text: string): string {
 }
 
 /**
- * The shared folder a normalised, non-empty request names, spelled as in the vault: the exact folder when it is a pick or
- * lies under one, else the shared folder (a pick or a folder of a shared note) that folds the same for case and accents,
- * as `vault_index` resolves it. Null when the request names no shared folder.
+ * The shared folder a normalised, non-empty request names, spelled as in the vault: a shared folder (a pick or a folder
+ * of a shared note) equal to the request, else one that folds the same for case and accents, as `vault_index` resolves
+ * it; else the exact request when it lies under a pick (a folder with no note yet). Null when it names no shared folder.
  */
 function resolveSearchFolder(requested: string, shared: SharedNotes): string | null {
   const isShared = (folder: string) => shared.folders.some((picked) => folder === picked || isUnderFolder(folder, picked));

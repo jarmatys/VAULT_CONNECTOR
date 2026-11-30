@@ -1,7 +1,7 @@
 // The end-to-end encrypted vault's key form: a key derivation that fails comes back as a value (never an unhandled
 // rejection) and the form says so with an alert; a fresh form shows no alert.
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { en } from "../../messages/en.ts";
 import { deriveKeyHex, KeyDerivationAlert, SyncVaultKeyForm } from "./SyncVaultKeyForm.tsx";
 
@@ -26,8 +26,15 @@ describe("deriveKeyHex", () => {
   });
 
   it("returns a failure instead of rejecting when the derivation fails", async () => {
-    const derive = (): Promise<Uint8Array> => Promise.reject(new Error("scrypt is not available"));
-    expect(await deriveKeyHex("password", "salt", derive)).toEqual({ ok: false });
+    const cause = new Error("scrypt is not available");
+    const derive = (): Promise<Uint8Array> => Promise.reject(cause);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      expect(await deriveKeyHex("password", "salt", derive)).toEqual({ ok: false });
+      expect(logged.mock.calls).toEqual([["Deriving the vault key failed", cause]]);
+    } finally {
+      logged.mockRestore();
+    }
   });
 });
 
