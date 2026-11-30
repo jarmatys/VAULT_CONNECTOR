@@ -10,11 +10,7 @@ import { defineJobHandler, failJob, retryJobLater, type JobHandlerContext, type 
 import { enqueueJob } from "@softure-ai/jobs/server";
 import type { Clock } from "@softure-ai/core";
 import { z } from "zod";
-import { readAccountSettings } from "../../account-settings.ts";
-import { createGithubFakeFetch } from "../../auth/github-fetch.ts";
-import { readDropboxFakeOrigin, readDropboxSourceSettings, readGithubSourceSettings, readHeadlessSyncSourceSettings, readS3SourceSettings } from "../settings.ts";
-import { createDropboxFakeFetch } from "../sources/dropbox/dropbox-fetch.ts";
-import { createSourceOpener } from "../sources/open-source.ts";
+import { getRequestSourceOpener } from "../sources/request-opener.ts";
 import type { VaultSource } from "../sources/source.ts";
 import { enqueueVaultIndex } from "../index/index-jobs.ts";
 import { NO_CAPS, type NoteCaps } from "../limits/account-limits.ts";
@@ -49,19 +45,9 @@ export type SyncOutcome = { readonly kind: "succeeded" } | { readonly kind: "fai
 /** The dependencies from the environment: the configured store, the GitHub App, the Dropbox app and the vault keyring (S3, Dropbox and sync sources) when set. */
 export function readVaultSyncDependencies(env: Readonly<Record<string, string | undefined>> = process.env): VaultSyncDependencies {
   const storage = readVaultStorageSettings(env);
-  const fakeOrigin = readAccountSettings(env).githubFakeOrigin;
-  const fetch = fakeOrigin === undefined ? undefined : createGithubFakeFetch(fakeOrigin);
-  const dropboxFakeOrigin = readDropboxFakeOrigin(env);
   return {
     storage: storage.kind === "configured" ? { storage: createVaultStorage(storage.location), keySecret: storage.keySecret } : null,
-    openSource: createSourceOpener({
-      github: readGithubSourceSettings(env),
-      s3: readS3SourceSettings(env),
-      dropbox: readDropboxSourceSettings(env),
-      headlessSync: readHeadlessSyncSourceSettings(env),
-      ...(fetch === undefined ? {} : { githubFetch: fetch }),
-      ...(dropboxFakeOrigin === undefined ? {} : { dropboxFetch: createDropboxFakeFetch(dropboxFakeOrigin) }),
-    }),
+    openSource: getRequestSourceOpener(env),
   };
 }
 
@@ -73,7 +59,7 @@ export async function enqueueVaultSync(
   await enqueueJob(ctx, { queue: VAULT_SYNC_QUEUE, payload: input, dedupKey: `vault.sync:${input.userId}`, origin: `vault.${input.trigger}` });
 }
 
-const syncPayload = z.object({ userId: z.uuid(), trigger: z.enum(SYNC_TRIGGERS as [SyncTrigger, ...SyncTrigger[]]) });
+const syncPayload = z.object({ userId: z.uuid(), trigger: z.enum(SYNC_TRIGGERS) });
 
 export function createVaultSyncJobHandlers(dependencies: VaultSyncDependencies | (() => VaultSyncDependencies)): JobHandlers {
   const resolve = typeof dependencies === "function" ? dependencies : () => dependencies;

@@ -6,6 +6,7 @@ import type { TestDatabase } from "@softure-ai/db/testing";
 import { createMemoryStorage, type MemoryStorage } from "@softure-ai/files/testing";
 import { createEmbedder } from "@softure-ai/llm";
 import { fakeEmbeddingModel } from "@softure-ai/llm/testing";
+import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import config from "../../../softure.config.ts";
 import { loadAndIndexNotes, measureHitRate } from "../testing/hit-rate.ts";
@@ -121,7 +122,9 @@ describe("folders and modes", () => {
     expect(calls).toBe(1);
     expect(meaning.usedMeaning).toBe(true);
     // Every passage with a vector is ranked by distance, so the list is the whole index, not only the word hits.
-    expect(meaning.hits.length).toBeGreaterThan(10);
+    const indexed = await database.db.execute<{ passages: number }>(sql`SELECT count(*)::int AS passages FROM vault.passages WHERE user_id = ${aliceId}`);
+    expect(indexed.rows).toEqual([{ passages: 33 }]);
+    expect(meaning.hits.length).toBe(33);
 
     const hybrid = await rankPassages(database.db, { userId: aliceId, query: "sourdough", embedder: counting, mode: "hybrid" });
     expect(calls).toBe(2);

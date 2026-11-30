@@ -77,6 +77,16 @@ export async function replaceNotePassages(
   });
 }
 
+/**
+ * Deletes a note's row, its passages with it (the foreign key cascades), when it still has `version`: a newer copy
+ * written meanwhile stays. Answers whether a row went.
+ */
+export async function deleteNoteVersion(db: Queryable, input: { readonly userId: string; readonly path: string; readonly version: string }): Promise<boolean> {
+  const result = await db.execute<{ path: string }>(sql`
+    DELETE FROM vault.notes WHERE user_id = ${input.userId} AND path = ${input.path} AND version = ${input.version} RETURNING path`);
+  return result.rows.length > 0;
+}
+
 /** Records the account's last index failure, shown in the panel until a step succeeds. */
 export async function recordIndexFailure(db: Queryable, input: { readonly userId: string; readonly errorCode: string; readonly now: Date }): Promise<void> {
   await db.execute(sql`

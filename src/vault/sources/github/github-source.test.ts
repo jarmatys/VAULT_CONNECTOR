@@ -157,6 +157,49 @@ describe("the git source", () => {
     }
   });
 
+  it("asks for the installation token once per adapter, across the cursor, the tree and every read", async () => {
+    const fake = createRepositoryFetch({
+      ...COMMIT,
+      "/repos/octo%20cat/my-notes/git/trees/tree1?recursive=1": { body: { truncated: false, tree: [] } },
+      "/repos/octo%20cat/my-notes/git/blobs/blob1": { raw: "one" },
+      "/repos/octo%20cat/my-notes/git/blobs/blob2": { raw: "two" },
+    });
+    let mints = 0;
+    const source = createGithubSource({
+      repository: { fullName: "octo cat/my-notes", branch: "main" },
+      getToken: () => {
+        mints += 1;
+        return Promise.resolve(ok(TOKEN));
+      },
+      fetch: fake.fetch,
+      apiUrl: "https://api.github.test/",
+    });
+
+    await source.getCursor();
+    await source.listTree();
+    await Promise.all([source.readFile({ path: "A.md", version: "blob1" }), source.readFile({ path: "B.md", version: "blob2" })]);
+    await source.readFile({ path: "A.md", version: "blob1" });
+
+    expect(mints).toBe(1);
+    expect(fake.seen.length).toBe(6);
+  });
+
+  it("asks for a new token after a failed one instead of keeping the failure", async () => {
+    const answers = [{ ok: false as const, error: "source.unavailable" as const, retryAfterSeconds: null }, ok(TOKEN)];
+    let mints = 0;
+    const source = createGithubSource({
+      repository: { fullName: "octo cat/my-notes", branch: "main" },
+      getToken: () => Promise.resolve(answers[mints++] ?? ok(TOKEN)),
+      fetch: createRepositoryFetch(COMMIT).fetch,
+      apiUrl: "https://api.github.test/",
+    });
+
+    expect(await source.getCursor()).toEqual({ ok: false, error: "source.unavailable", retryAfterSeconds: null });
+    expect(await source.getCursor()).toEqual({ ok: true, value: HEAD });
+    expect(await source.getCursor()).toEqual({ ok: true, value: HEAD });
+    expect(mints).toBe(2);
+  });
+
   it("passes on a token failure without calling GitHub", async () => {
     let calls = 0;
     const source = createGithubSource({

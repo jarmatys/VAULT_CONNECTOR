@@ -12,7 +12,7 @@ import { redirect } from "next/navigation";
 import { connectHeadlessSyncVault, openPendingToken, PENDING_TOKEN_TTL_MS, sealPendingToken, signInForLink, signOutPendingToken } from "../../../../../vault/sources/headless-sync/link.ts";
 import { HEADLESS_SYNC_PENDING_COOKIE } from "../../../../../vault/sources/headless-sync/pending-cookie.ts";
 import { getHeadlessSyncLinkContext } from "../../../../../vault/sources/headless-sync/request-context.ts";
-import { HEADLESS_SYNC_CONNECT_RATE_LIMIT_BUCKET } from "../../../../../vault/sources/s3/rate-limit.ts";
+import { HEADLESS_SYNC_CONNECT_RATE_LIMIT_BUCKET } from "../../../../../vault/sources/rate-limit.ts";
 import { HEADLESS_SYNC_LINKED_PATH, HEADLESS_SYNC_SOURCE_PATH, SOURCE_PATH, toHeadlessSyncErrorPath } from "../../../../../vault/sources/source-paths.ts";
 import { readVaultStorageSettings } from "../../../../../vault/storage/storage-settings.ts";
 import { enqueueVaultSync } from "../../../../../vault/sync/sync-jobs.ts";

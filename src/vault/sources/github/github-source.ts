@@ -5,6 +5,7 @@
 // file is read on its own, never a whole archive (the 128 MB isolate on Workers; research of account-connects-git-source).
 import { ok, requestBytes, requestJson, type FetchFunction, type HttpBytesFailure, type HttpJsonFailure } from "@softure-ai/core";
 import { z } from "zod";
+import { keepFirstSuccess } from "../listing.ts";
 import { toSourceFailure, type SourceChange, type SourceErrorCode, type SourceFile, type SourceResult, type VaultSource } from "../source.ts";
 
 export const GITHUB_API_URL = "https://api.github.com";
@@ -24,7 +25,10 @@ export interface GithubRepositoryRef {
 
 export interface GithubSourceOptions {
   readonly repository: GithubRepositoryRef;
-  /** An installation token that reaches the repository with contents read; minted per unit of work. */
+  /**
+   * An installation token that reaches the repository with contents read. Asked for once per adapter (one sync step,
+   * well inside the token's hour), on its first API call; a failure is not kept, so the next call asks again.
+   */
   readonly getToken: () => Promise<SourceResult<string>>;
   readonly fetch?: FetchFunction;
   readonly apiUrl?: string;
@@ -58,13 +62,14 @@ const NON_FILE_MODES: ReadonlySet<string> = new Set(["120000", "160000"]);
 export function createGithubSource(options: GithubSourceOptions): VaultSource {
   const apiUrl = (options.apiUrl ?? GITHUB_API_URL).replace(/\/+$/, "");
   const repositoryPath = `${apiUrl}/repos/${options.repository.fullName.split("/").map(encodeURIComponent).join("/")}`;
+  const readToken = keepFirstSuccess(options.getToken);
 
   async function getJson<S extends z.ZodType>(path: string, schema: S): Promise<SourceResult<z.output<S>>> {
-    const token = await options.getToken();
-    if (!token.ok) return token;
+    const accessToken = await readToken();
+    if (!accessToken.ok) return accessToken;
     const answer = await requestJson({
       url: `${repositoryPath}${path}`,
-      headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token.value}`, "x-github-api-version": API_VERSION },
+      headers: { accept: "application/vnd.github+json", authorization: `Bearer ${accessToken.value}`, "x-github-api-version": API_VERSION },
       schema,
       readHeaders: ["x-ratelimit-remaining"],
       ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
@@ -101,11 +106,11 @@ export function createGithubSource(options: GithubSourceOptions): VaultSource {
     },
 
     async readFile(file) {
-      const token = await options.getToken();
-      if (!token.ok) return token;
+      const accessToken = await readToken();
+      if (!accessToken.ok) return accessToken;
       const answer = await requestBytes({
         url: `${repositoryPath}/git/blobs/${encodeURIComponent(file.version)}`,
-        headers: { authorization: `Bearer ${token.value}`, "x-github-api-version": API_VERSION },
+        headers: { authorization: `Bearer ${accessToken.value}`, "x-github-api-version": API_VERSION },
         accept: "application/vnd.github.raw",
         maxBytes: options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES,
         ...(options.fetch === undefined ? {} : { fetch: options.fetch }),

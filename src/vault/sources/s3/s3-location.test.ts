@@ -29,6 +29,11 @@ describe("parseS3Location", () => {
     expect(!location.ok && location.error).toBe(code);
   });
 
+  it("accepts a public endpoint on another port (a public MinIO)", () => {
+    const location = parseS3Location({ endpoint: "https://store.example.com:9000", region: "auto", bucket: "notes", prefix: "" }, PUBLIC);
+    expect(location.ok && location.value.endpoint.toString()).toBe("https://store.example.com:9000/");
+  });
+
   it("lets a self-hosted instance use a private http endpoint when it opts in", () => {
     const location = parseS3Location({ endpoint: "http://127.0.0.1:9000", region: "us-east-1", bucket: "notes", prefix: "" }, { allowPrivateEndpoints: true });
     expect(location.ok && location.value.endpoint.toString()).toBe("http://127.0.0.1:9000/");

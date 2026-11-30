@@ -5,6 +5,7 @@
 import { createTestAccount } from "@softure-ai/auth/testing";
 import { createTestClock, type TestClock } from "@softure-ai/core";
 import type { TestDatabase } from "@softure-ai/db/testing";
+import type { FileStorage } from "@softure-ai/files";
 import { createMemoryStorage, type MemoryStorage } from "@softure-ai/files/testing";
 import { listJobs, runDueJobs } from "@softure-ai/jobs/testing";
 import { createEmbedder, type Embedder } from "@softure-ai/llm";
@@ -14,12 +15,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import config from "../../../softure.config.ts";
 import { saveSharedFolders } from "../folders/shared-folders.ts";
 import { saveGithubSource } from "../sources/store.ts";
+import { createAccountNoteStorage } from "../storage/note-storage.ts";
 import { createVaultSyncJobHandlers, enqueueVaultSync, VAULT_SYNC_QUEUE } from "../sync/sync-jobs.ts";
+import { listNotes } from "../sync/sync-store.ts";
 import { createFakeSource, type FakeSource } from "../testing/fake-source.ts";
 import { createVaultTestDatabase } from "../testing/test-database.ts";
 import { EMBEDDING_DIMENSIONS } from "./embedding-settings.ts";
 import { createVaultIndexJobHandlers, VAULT_INDEX_CHECK_QUEUE, VAULT_INDEX_QUEUE } from "./index-jobs.ts";
-import { getIndexProgress } from "./index-store.ts";
+import { deleteNoteVersion, getIndexProgress } from "./index-store.ts";
 import type { IndexLimits } from "./index-step.ts";
 
 const SECRET = "test-key-secret-0123456789abcdef0123";
@@ -124,6 +127,64 @@ describe("indexing synced notes", () => {
 
     expect((await readPassages(aliceId)).map((row) => [row.path, row.body])).toEqual([["Work/A.md", "second text"]]);
     expect((await readPassages(bobId)).map((row) => [row.path, row.body])).toEqual([["Work/A.md", "bob text"]]);
+  });
+
+  it("indexes no note whose copy is missing from the store, and has the next sync copy it again", async () => {
+    await connect(aliceId, { "Work/A.md": "alpha text", "Work/B.md": "beta text" }, ["Work"]);
+    await sync(aliceId);
+    await createAccountNoteStorage(storage, SECRET, aliceId).deleteNote("Work/A.md");
+
+    await index(null);
+
+    expect((await readPassages(aliceId)).map((row) => [row.path, row.body])).toEqual([["Work/B.md", "beta text"]]);
+    expect((await listNotes(database.db, aliceId)).map((note) => note.path)).toEqual(["Work/B.md"]);
+    const state = await database.db.execute<{ requested: boolean; synced_cursor: string | null }>(sql`
+      SELECT sync_requested_at IS NOT NULL AS requested, synced_cursor FROM vault.sources WHERE user_id = ${aliceId}`);
+    expect(state.rows).toEqual([{ requested: true, synced_cursor: null }]);
+
+    await sync(aliceId);
+    await index(null);
+
+    expect((await readPassages(aliceId)).map((row) => [row.path, row.body])).toEqual([
+      ["Work/A.md", "alpha text"],
+      ["Work/B.md", "beta text"],
+    ]);
+  });
+
+  it("asks for no full sync when a sync removed the missing copy's row meanwhile", async () => {
+    await connect(aliceId, { "Work/A.md": "alpha text" }, ["Work"]);
+    await sync(aliceId);
+    const cursorBefore = await database.db.execute<{ synced_cursor: string | null }>(sql`SELECT synced_cursor FROM vault.sources WHERE user_id = ${aliceId}`);
+    expect(cursorBefore.rows[0]?.synced_cursor).not.toBeNull();
+    await createAccountNoteStorage(storage, SECRET, aliceId).deleteNote("Work/A.md");
+    // The note left the source: a sync deletes the object, then the row, while the step is reading.
+    const racing: FileStorage = {
+      ...storage,
+      get: async (key, range) => {
+        await database.db.execute(sql`DELETE FROM vault.notes WHERE user_id = ${aliceId}`);
+        return storage.get(key, range);
+      },
+    };
+    const handlers = createVaultIndexJobHandlers({ storage: { storage: racing, keySecret: SECRET }, embedder: null });
+    await runDueJobs(jobsContext(), { handlers, queues: [VAULT_INDEX_QUEUE], random: () => 0 });
+
+    const state = await database.db.execute<{ requested: boolean; synced_cursor: string | null }>(sql`
+      SELECT sync_requested_at IS NOT NULL AS requested, synced_cursor FROM vault.sources WHERE user_id = ${aliceId}`);
+    expect(state.rows).toEqual([{ requested: false, synced_cursor: cursorBefore.rows[0]?.synced_cursor ?? null }]);
+  });
+
+  it("forgets a note row only while it holds the version the step read, and says whether one went", async () => {
+    await connect(aliceId, { "Work/A.md": "alpha text" }, ["Work"]);
+    await sync(aliceId);
+    const [note] = await listNotes(database.db, aliceId);
+    expect(note?.path).toBe("Work/A.md");
+    const version = note?.version ?? "";
+
+    expect(await deleteNoteVersion(database.db, { userId: aliceId, path: "Work/A.md", version: "an older version" })).toBe(false);
+    expect((await listNotes(database.db, aliceId)).map((row) => row.path)).toEqual(["Work/A.md"]);
+    expect(await deleteNoteVersion(database.db, { userId: aliceId, path: "Work/A.md", version })).toBe(true);
+    expect(await deleteNoteVersion(database.db, { userId: aliceId, path: "Work/A.md", version })).toBe(false);
+    expect(await listNotes(database.db, aliceId)).toEqual([]);
   });
 
   it("re-embeds every note when the model changes, through the five-minute check", async () => {

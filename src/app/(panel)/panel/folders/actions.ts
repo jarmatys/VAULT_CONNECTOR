@@ -25,7 +25,7 @@ export async function saveFoldersAction(formData: FormData): Promise<never> {
   const picker = await loadFolderPicker(db, getRequestSourceOpener(), user.id);
   if (picker.kind !== "ready") redirect(toFolderResultPath({ ok: false, error: picker.kind === "no_source" ? "vault.folder_no_source" : "vault.folder_source_failed" }));
   const paths = readPostedFolders(formData);
-  const saved = await saveSharedFolders(db, { userId: user.id, paths, knownFolders: picker.tree.paths, now: systemClock.now() });
+  const saved = await saveSharedFolders(db, { userId: user.id, paths, knownFolders: picker.tree.paths, now: systemClock.now(), sourceConnectedAt: picker.source.connectedAt });
   if (saved.ok && readVaultStorageSettings(process.env).kind === "configured") {
     const config = getSoftureConfig();
     await enqueueVaultSync({ db, clock: systemClock, config }, { userId: user.id, trigger: "picks" });

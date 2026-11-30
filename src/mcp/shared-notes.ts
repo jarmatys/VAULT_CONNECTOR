@@ -22,6 +22,23 @@ export function foldText(text: string): string {
   return text.normalize("NFD").replace(/\p{M}/gu, "").replace(/[\u0142\u0141]/g, "l").toLowerCase();
 }
 
+/** A folder as an assistant may write it: NFC, trimmed, without leading or trailing slashes (`""` is the top). */
+export function normalizeFolder(folder: string): string {
+  return folder.normalize("NFC").trim().replace(/^\/+|\/+$/g, "");
+}
+
+/**
+ * The folder among `folders` that a normalised request names: the exact one, else the first whose folded form equals
+ * the folded request (case and accents ignored, as for note paths). Null when none fits. Shared by `vault_index` and
+ * `search_vault`, so both tools accept the same spellings.
+ */
+export function matchFolder(requested: string, folders: Iterable<string>): string | null {
+  const candidates = [...folders];
+  if (candidates.includes(requested)) return requested;
+  const folded = foldText(requested);
+  return candidates.find((folder) => foldText(folder) === folded) ?? null;
+}
+
 /**
  * The shared note an assistant's path names: the exact path after NFC normalisation (a leading slash dropped), else the
  * one note whose folded path equals the folded request. Null when none or several fit.

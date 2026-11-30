@@ -3,6 +3,7 @@
 // any OpenAI-compatible `/embeddings` endpoint (a model server next to the app, or a hosted API) from
 // `EMBEDDINGS_URL`. With neither, the index is keyword-only and search still works by words.
 import { createEmbedder, openAiCompatibleEmbeddingModel, workersAiEmbeddingModel, type Embedder, type WorkersAiBinding } from "@softure-ai/llm";
+import { isHttpUrl, readNonEmpty } from "../../lib/env-values.ts";
 
 export const EMBEDDINGS_URL_ENV = "EMBEDDINGS_URL";
 export const EMBEDDINGS_MODEL_ENV = "EMBEDDINGS_MODEL";
@@ -52,19 +53,5 @@ export function createIndexEmbedder(settings: EmbeddingSettings): Embedder | nul
       });
     default:
       return null;
-  }
-}
-
-function readNonEmpty(value: string | undefined): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed === undefined || trimmed === "" ? undefined : trimmed;
-}
-
-function isHttpUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:";
-  } catch {
-    return false;
   }
 }

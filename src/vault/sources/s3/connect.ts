@@ -3,12 +3,14 @@
 // to the bucket, ever; the form asks for a read-only key, and the product only lists and reads.
 import { err, ok, type Clock, type FetchFunction, type Result } from "@softure-ai/core";
 import type { Queryable } from "@softure-ai/db";
+import type { ResolveHost } from "@softure-ai/security/server";
 import type { S3SourceSettings } from "../../settings.ts";
 import type { SourceErrorCode } from "../source.ts";
 import { saveS3Source, type StoredS3Source } from "../store.ts";
 import { sealS3Credentials } from "./s3-credentials.ts";
 import { parseS3Location, type S3LocationErrorCode } from "./s3-location.ts";
 import { createS3Source } from "./s3-source.ts";
+import { findHostReach, selectS3Fetch } from "./public-fetch.ts";
 
 export interface S3ConnectInput {
   readonly endpoint: string;
@@ -51,6 +53,8 @@ export interface S3ConnectContext {
   readonly settings: S3SourceSettings;
   /** A fake S3 in tests. */
   readonly fetch?: FetchFunction;
+  /** A fake resolver in tests; the runtime's DNS otherwise. */
+  readonly resolveHost?: ResolveHost;
 }
 
 const ACCESS_KEY_ID = /^[\x21-\x7e]{1,128}$/;
@@ -62,7 +66,19 @@ export async function connectS3Source(ctx: S3ConnectContext, userId: string, inp
   if (!location.ok) return location;
   const credentials = { accessKeyId: input.accessKeyId.trim(), secretAccessKey: input.secretAccessKey.trim() };
   if (!ACCESS_KEY_ID.test(credentials.accessKeyId) || !SECRET_ACCESS_KEY.test(credentials.secretAccessKey)) return err("vault.s3_keys_invalid");
-  const probe = await createS3Source({ location: location.value, credentials, clock: ctx.clock, ...(ctx.fetch === undefined ? {} : { fetch: ctx.fetch }) }).probe();
+  const { allowPrivateEndpoints } = ctx.settings;
+  // A host name that resolves to the server's own network is refused by name, not as an unreachable bucket.
+  const { hostname } = location.value.endpoint;
+  const reach = allowPrivateEndpoints ? "public" : await findHostReach(hostname, ctx.resolveHost);
+  if (reach === "private") return err("vault.s3_endpoint_private");
+  const fetch = selectS3Fetch({
+    allowPrivateEndpoints,
+    ...(ctx.fetch === undefined ? {} : { fetch: ctx.fetch }),
+    ...(ctx.resolveHost === undefined ? {} : { resolveHost: ctx.resolveHost }),
+    // Found public just now: the probe does not resolve it again.
+    ...(reach === "public" ? { publicHosts: [hostname] } : {}),
+  });
+  const probe = await createS3Source({ location: location.value, credentials, clock: ctx.clock, ...(fetch === undefined ? {} : { fetch }) }).probe();
   if (!probe.ok) return err(toConnectError(probe.error));
   const saved = await saveS3Source(ctx.db, {
     userId,

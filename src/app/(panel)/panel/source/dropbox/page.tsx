@@ -38,7 +38,7 @@ export default async function DropboxSourcePage({ searchParams }: DropboxSourceP
               <FieldGroup>
                 <Field>
                   <FieldLabel htmlFor="dropbox-folder">{en.dropbox.folder}</FieldLabel>
-                  <Input id="dropbox-folder" name="folder" autoComplete="off" spellCheck={false} defaultValue={folder} placeholder="/Obsidian/Vault" />
+                  <Input id="dropbox-folder" name="folder" autoComplete="off" spellCheck={false} defaultValue={folder} placeholder={en.dropbox.folderPlaceholder} />
                   <FieldDescription>{en.dropbox.folderHint}</FieldDescription>
                 </Field>
               </FieldGroup>

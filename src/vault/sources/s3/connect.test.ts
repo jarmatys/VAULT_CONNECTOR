@@ -4,6 +4,7 @@
 import { createTestAccount } from "@softure-ai/auth/testing";
 import { createTestClock, type TestClock } from "@softure-ai/core";
 import { generateConnectionsKey } from "@softure-ai/connections/server";
+import type { ResolveHost } from "@softure-ai/security/server";
 import { createVaultTestDatabase, type TestDatabase } from "../../testing/test-database.ts";
 import { createFakeS3, createMemoryStorage, type FakeS3 } from "@softure-ai/files/testing";
 import { runDueJobs } from "@softure-ai/jobs/testing";
@@ -97,6 +98,46 @@ describe("connecting an S3 bucket", () => {
     const unconfigured = await connect(aliceId);
     expect([!privateEndpoint.ok && privateEndpoint.error, !unconfigured.ok && unconfigured.error]).toEqual(["vault.s3_endpoint_private", "vault.s3_unconfigured"]);
     expect(s3.calls.list).toBe(0);
+  });
+
+  it("refuses a public-looking host name that resolves to a private address, before any request", async () => {
+    settings = readS3SourceSettings({ [VAULT_SOURCE_KEYS_ENV]: generateConnectionsKey("test") });
+    const resolveHost: ResolveHost = (_host, _family, done) => {
+      done(null, [
+        { address: "8.8.8.8", family: 4 },
+        { address: "10.0.0.5", family: 4 },
+      ]);
+    };
+
+    const connected = await connectS3Source({ db: database.db, clock, settings, fetch: s3.fetch, resolveHost }, aliceId, { ...INPUT, endpoint: "https://s3.fictional-store.test/s3" });
+
+    expect(connected).toEqual({ ok: false, error: "vault.s3_endpoint_private" });
+    expect(s3.calls.list).toBe(0);
+    expect(await findSource(database.db, aliceId)).toBeNull();
+  });
+
+  it("connects and syncs a host whose every address is public, through the guarded fetch", async () => {
+    settings = readS3SourceSettings({ [VAULT_SOURCE_KEYS_ENV]: generateConnectionsKey("test") });
+    const resolved: string[] = [];
+    const resolveHost: ResolveHost = (host, _family, done) => {
+      resolved.push(host);
+      done(null, [{ address: "8.8.8.8", family: 4 }]);
+    };
+    const connected = await connectS3Source({ db: database.db, clock, settings, fetch: s3.fetch, resolveHost }, aliceId, { ...INPUT, endpoint: "https://s3.fictional-store.test/s3" });
+    expect(connected.ok).toBe(true);
+    // The pre-check's answer is reused by the probe: one lookup for the whole connect.
+    expect(resolved).toEqual(["s3.fictional-store.test"]);
+    await pick(aliceId, ["Work"]);
+
+    const handlerSet = createVaultSyncJobHandlers({
+      storage: { storage: createMemoryStorage(), keySecret: SECRET },
+      openSource: createSourceOpener({ github: { kind: "unconfigured" }, s3: settings, dropbox: { kind: "unconfigured" }, headlessSync: { kind: "unconfigured" }, s3Fetch: s3.fetch, s3ResolveHost: resolveHost }),
+    });
+    await enqueueVaultSync({ db: database.db, clock, config }, { userId: aliceId, trigger: "webhook" });
+    await runDueJobs({ db: database.db, clock, config }, { handlers: handlerSet, queues: [VAULT_SYNC_QUEUE], random: () => 0 });
+
+    expect((await listNotes(database.db, aliceId)).map((note) => note.path)).toEqual(["Work/Plan.md"]);
+    expect(new Set(resolved)).toEqual(new Set(["s3.fictional-store.test"]));
   });
 
   it("keeps picks for new keys to the same location and drops them for another location or kind", async () => {

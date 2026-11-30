@@ -7,11 +7,11 @@ import { systemClock } from "@softure-ai/core";
 import { getSoftureConfig } from "@softure-ai/core/next";
 import { getRequestDatabase } from "../../../../auth/module-context.ts";
 import { VaultStatus } from "../../../../components/panel/VaultStatus.tsx";
+import { getIndexModel } from "../../../../lib/index-model.ts";
 import { en } from "../../../../messages/en.ts";
 import { STATUS_PATH } from "../../../../panel-paths.ts";
 import { readEmbeddingSettings } from "../../../../vault/index/embedding-settings.ts";
 import { getIndexProgress } from "../../../../vault/index/index-store.ts";
-import { KEYWORD_ONLY_MODEL } from "../../../../vault/index/index-step.ts";
 import { getPlanUsage } from "../../../../vault/limits/plan-usage.ts";
 import { findLatestRun } from "../../../../vault/sync/sync-store.ts";
 
@@ -22,7 +22,7 @@ export default async function StatusPage() {
   const db = await getRequestDatabase();
   const ctx = { db, clock: systemClock, config: getSoftureConfig() };
   const settings = readEmbeddingSettings(process.env);
-  const model = settings.kind === "none" ? KEYWORD_ONLY_MODEL : settings.model;
+  const model = getIndexModel(settings);
   const [plan, latestRun, progress] = await Promise.all([
     getPlanUsage(ctx, user.id),
     findLatestRun(db, user.id),

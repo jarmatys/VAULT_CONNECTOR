@@ -5,7 +5,7 @@
 import { formatMessage } from "@softure-ai/core";
 import { en } from "../messages/en.ts";
 import type { StoredNote } from "../vault/sync/sync-store.ts";
-import { foldText } from "./shared-notes.ts";
+import { foldText, matchFolder, normalizeFolder } from "./shared-notes.ts";
 import { wrapUntrusted } from "./untrusted.ts";
 
 export interface VaultIndexArgs {
@@ -147,11 +147,9 @@ function collectFolderDescriptions(notes: readonly StoredNote[]): Map<string, st
 
 /** The folder the assistant named: exact, else folded for case and accents; `""` for the top; null when unknown. */
 function resolveFolder(requested: string | undefined, stats: ReadonlyMap<string, FolderStats>): string | null {
-  const folder = (requested ?? "").normalize("NFC").trim().replace(/^\/+|\/+$/g, "");
-  if (folder === "" || folder === "." || folder === "/") return "";
-  if (stats.has(folder)) return folder;
-  const folded = foldText(folder);
-  return [...stats.keys()].find((path) => path !== "" && foldText(path) === folded) ?? null;
+  const folder = normalizeFolder(requested ?? "");
+  if (folder === "" || folder === ".") return "";
+  return matchFolder(folder, [...stats.keys()].filter((path) => path !== ""));
 }
 
 function parentOf(path: string): string {
@@ -177,10 +175,12 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Math.trunc(value)));
 }
 
-function formatDay(date: Date): string {
+/** A date as its UTC day (`YYYY-MM-DD`). */
+export function formatDay(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+/** A moment as its UTC minute (`YYYY-MM-DD HH:MM`). */
 export function formatMinute(date: Date): string {
   return date.toISOString().slice(0, 16).replace("T", " ");
 }

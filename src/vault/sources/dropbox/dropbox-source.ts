@@ -3,8 +3,8 @@
 // with its revision), so the five-minute check notices an added, changed, renamed or removed note. A recursive listing
 // answers 2 000 entries per call; the adapter keeps the listing it made for its own lifetime (one sync step), and asks
 // for an access token once in that lifetime. A read names the revision the listing saw.
-import { createHash } from "node:crypto";
 import { ok, type Clock, type FetchFunction } from "@softure-ai/core";
+import { createListingReads, keepFirstSuccess, sortByPath, toListingCursor } from "../listing.ts";
 import { toSourceFailure, type SourceFile, type SourceResult, type SourceSnapshot, type VaultSource } from "../source.ts";
 import {
   continueDropboxListing,
@@ -36,17 +36,8 @@ export type DropboxSource = VaultSource & { readonly probe: () => Promise<Source
 export function createDropboxSource(options: DropboxSourceOptions): DropboxSource {
   const callOptions = { ...(options.fetch === undefined ? {} : { fetch: options.fetch }), ...(options.clock === undefined ? {} : { clock: options.clock }) };
   const maxFiles = options.maxFiles ?? DEFAULT_MAX_FILES;
-  let token: Promise<SourceResult<string>> | null = null;
-  let listing: Promise<SourceResult<SourceSnapshot>> | null = null;
-
-  function readToken(): Promise<SourceResult<string>> {
-    token ??= options.getAccessToken().then((result) => {
-      // A failed refresh is not kept: the next call tries again.
-      if (!result.ok) token = null;
-      return result;
-    });
-    return token;
-  }
+  // A failed refresh is not kept: the next call tries again.
+  const readToken = keepFirstSuccess(options.getAccessToken);
 
   async function listAll(): Promise<SourceResult<SourceSnapshot>> {
     const accessToken = await readToken();
@@ -66,35 +57,14 @@ export function createDropboxSource(options: DropboxSourceOptions): DropboxSourc
     return snapshot === null ? toSourceFailure("source.unexpected") : ok(snapshot);
   }
 
-  function readListing(): Promise<SourceResult<SourceSnapshot>> {
-    listing ??= listAll().then((result) => {
-      if (!result.ok) listing = null;
-      return result;
-    });
-    return listing;
-  }
-
   return {
     kind: "dropbox",
-
-    async getCursor() {
-      const snapshot = await readListing();
-      return snapshot.ok ? ok(snapshot.value.cursor) : snapshot;
-    },
-
-    listTree: readListing,
+    ...createListingReads(keepFirstSuccess(listAll)),
 
     async readFile(file) {
       const accessToken = await readToken();
       if (!accessToken.ok) return accessToken;
       return downloadDropboxRevision(accessToken.value, { rev: file.version, maxBytes: options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES }, callOptions);
-    },
-
-    async listChangesSince(cursor) {
-      const snapshot = await readListing();
-      if (!snapshot.ok) return snapshot;
-      // The listing is the difference: the sync diffs it against its copies, so nothing finer is listed here.
-      return ok(snapshot.value.cursor === cursor ? { kind: "changes", cursor, changes: [] } : { kind: "full_resync", cursor: snapshot.value.cursor });
     },
 
     /** One call: whether the grant reaches the folder and it is a folder, before anything is stored. */
@@ -128,13 +98,6 @@ function toSnapshot(folder: string, files: readonly DropboxFileEntry[], folders:
     });
     vaultFiles.push({ path: names.join("/"), version: file.rev, size: file.size });
   }
-  vaultFiles.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  return { cursor: toCursor(vaultFiles), files: vaultFiles };
-}
-
-/** `dropbox-` and the SHA-256 of the sorted `path\trev` lines: equal listings, equal cursors. */
-function toCursor(files: readonly SourceFile[]): string {
-  const hash = createHash("sha256");
-  for (const file of files) hash.update(`${file.path}\t${file.version}\n`);
-  return `dropbox-${hash.digest("hex")}`;
+  sortByPath(vaultFiles);
+  return { cursor: toListingCursor("dropbox", vaultFiles), files: vaultFiles };
 }

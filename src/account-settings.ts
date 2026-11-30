@@ -2,6 +2,8 @@
 // `settings.ts`, every value that differs between the hosted instance and a self-hosted one is an environment variable,
 // with defaults that only suit a local, throwaway setup.
 
+import { readNonEmpty } from "./lib/env-values.ts";
+
 /** The environment variables that hold the GitHub client used for sign-in (a GitHub App's or an OAuth App's). */
 export const GITHUB_CLIENT_ID_ENV = "GH_AUTH_CLIENT_ID";
 export const GITHUB_CLIENT_SECRET_ENV = "GH_AUTH_CLIENT_SECRET";
@@ -45,9 +47,4 @@ export function toLoopbackOrigin(value: string | undefined): string | undefined 
   }
   const isWebProtocol = url.protocol === "http:" || url.protocol === "https:";
   return isWebProtocol && LOOPBACK_HOSTS.has(url.hostname) && url.username === "" && url.password === "" ? url.origin : undefined;
-}
-
-function readNonEmpty(value: string | undefined): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed === undefined || trimmed === "" ? undefined : trimmed;
 }

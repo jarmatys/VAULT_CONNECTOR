@@ -20,7 +20,7 @@ import {
 } from "@softure-ai/theme-notion";
 import { getRequestDatabase } from "../../../../auth/module-context.ts";
 import { en } from "../../../../messages/en.ts";
-import { DESCRIPTION_FIELD, readConnectorsError } from "../../../../mcp/connector-paths.ts";
+import { DESCRIPTION_FIELD, getConnectorUrl, readConnectorsError } from "../../../../mcp/connector-paths.ts";
 import { getVaultDescription, MAX_VAULT_DESCRIPTION_LENGTH } from "../../../../mcp/profile/vault-description.ts";
 import { CONNECTORS_PATH } from "../../../../panel-paths.ts";
 import { saveVaultDescriptionAction } from "./actions.ts";
@@ -54,7 +54,7 @@ export default async function ConnectorsPage({ searchParams }: ConnectorsPagePro
           <CardDescription>{copy.urlBody}</CardDescription>
         </CardHeader>
         <CardContent>
-          <CodeBlock data-testid="connector-url">{`${appOrigin}/api/mcp`}</CodeBlock>
+          <CodeBlock data-testid="connector-url">{getConnectorUrl(appOrigin)}</CodeBlock>
         </CardContent>
       </Card>
       <Card>

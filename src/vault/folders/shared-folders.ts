@@ -4,6 +4,7 @@
 import { err, ok, type Result } from "@softure-ai/core";
 import type { Queryable } from "@softure-ai/db";
 import { sql } from "drizzle-orm";
+import { toDate } from "../row-values.ts";
 import { isNotePath } from "./folder-tree.ts";
 
 export interface SharedFolder {
@@ -53,19 +54,24 @@ export async function listSharedFolders(db: Queryable, userId: string): Promise<
 /**
  * Replaces the account's picks with `paths`, each of which must be a folder of `knownFolders` (the vault's tree now).
  * A folder kept keeps its first pick time. Answers the saved, minimal set; nothing changes on an error.
+ * `sourceConnectedAt`, when given, is the connection the tree was read from: when the source was replaced since, the
+ * picks name folders of another vault and nothing is saved (`vault.folder_unknown`).
  */
 export async function saveSharedFolders(
   db: Queryable,
-  input: { readonly userId: string; readonly paths: Iterable<string>; readonly knownFolders: ReadonlySet<string>; readonly now: Date },
+  input: { readonly userId: string; readonly paths: Iterable<string>; readonly knownFolders: ReadonlySet<string>; readonly now: Date; readonly sourceConnectedAt?: Date },
 ): Promise<Result<string[], SharedFolderErrorCode>> {
   const posted = [...input.paths];
   if (posted.some((path) => !input.knownFolders.has(path))) return err("vault.folder_unknown");
   const picks = normalizeFolderPicks(posted);
   const now = input.now.toISOString();
   return db.transaction(async (tx) => {
-    const source = await tx.execute<{ id: string }>(sql`SELECT id FROM vault.sources WHERE user_id = ${input.userId} FOR UPDATE`);
-    const sourceId = source.rows[0]?.id;
-    if (sourceId === undefined) return err("vault.folder_no_source");
+    const source = await tx.execute<{ id: string; connected_at: string | Date }>(sql`
+      SELECT id, connected_at FROM vault.sources WHERE user_id = ${input.userId} FOR UPDATE`);
+    const row = source.rows[0];
+    if (row === undefined) return err("vault.folder_no_source");
+    if (input.sourceConnectedAt !== undefined && toDate(row.connected_at).getTime() !== input.sourceConnectedAt.getTime()) return err("vault.folder_unknown");
+    const sourceId = row.id;
     const kept = picks.length === 0 ? sql`` : sql` AND path NOT IN (${sql.join(picks.map((path) => sql`${path}`), sql`, `)})`;
     await tx.execute(sql`DELETE FROM vault.shared_folders WHERE user_id = ${input.userId}${kept}`);
     for (const path of picks) {

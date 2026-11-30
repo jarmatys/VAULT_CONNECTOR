@@ -4,6 +4,7 @@
 // without them (self-hosted without GitHub) shows no connect button, only that the git source is not configured.
 import { GITHUB_CLIENT_ID_ENV, GITHUB_CLIENT_SECRET_ENV, toLoopbackOrigin } from "../account-settings.ts";
 import { readSourceKeyring, type SourceKeyring } from "./sources/s3/s3-credentials.ts";
+import { readNonEmpty } from "../lib/env-values.ts";
 
 /** `1` lets an S3 endpoint be `http` or on a private or loopback address: a self-hosted bucket on its own network. */
 export const S3_ALLOW_PRIVATE_ENDPOINTS_ENV = "VAULT_S3_ALLOW_PRIVATE_ENDPOINTS";
@@ -42,11 +43,6 @@ export function readGithubSourceSettings(env: Environment): GithubSourceSettings
   }
   if (!/^\d+$/.test(appId) || !APP_SLUG.test(slug)) return { kind: "unconfigured" };
   return { kind: "configured", appId, slug, privateKey, clientId, clientSecret };
-}
-
-function readNonEmpty(value: string | undefined): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed === undefined || trimmed === "" ? undefined : trimmed;
 }
 
 /**

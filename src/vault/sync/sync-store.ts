@@ -3,11 +3,12 @@
 // write names the account or a run of the account; a step changes one item and its counters in one transaction.
 import type { Queryable } from "@softure-ai/db";
 import { sql } from "drizzle-orm";
+import { toDate } from "../row-values.ts";
 import type { NoteToc } from "../toc/note-toc.ts";
 import type { SyncCopy, SyncPlan } from "./sync-plan.ts";
 
-export type SyncTrigger = "webhook" | "schedule" | "picks";
-export const SYNC_TRIGGERS: readonly SyncTrigger[] = ["webhook", "schedule", "picks"];
+export const SYNC_TRIGGERS = ["webhook", "schedule", "picks"] as const;
+export type SyncTrigger = (typeof SYNC_TRIGGERS)[number];
 
 export interface SyncRun {
   readonly id: string;
@@ -64,8 +65,14 @@ export async function acquireSyncLease(
   return { syncedCursor: row.synced_cursor, requestedAt: row.sync_requested_at === null ? null : toDate(row.sync_requested_at) };
 }
 
-export async function releaseSyncLease(db: Queryable, userId: string): Promise<void> {
-  await db.execute(sql`UPDATE vault.sources SET sync_lease_until = NULL WHERE user_id = ${userId}`);
+/**
+ * Releases the lease a step took until `until`. A step that outlived its lease finds another step's lease (another
+ * `until`) and leaves it alone.
+ */
+export async function releaseSyncLease(db: Queryable, input: { readonly userId: string; readonly until: Date }): Promise<void> {
+  await db.execute(sql`
+    UPDATE vault.sources SET sync_lease_until = NULL
+    WHERE user_id = ${input.userId} AND sync_lease_until = ${input.until.toISOString()}`);
 }
 
 /**
@@ -302,11 +309,12 @@ const RUN_COLUMNS = sql`id, status, trigger, target_cursor, planned_copies, plan
 
 function toRun(row: RunRow): SyncRun {
   if (row.status !== "running" && row.status !== "succeeded" && row.status !== "failed") throw new Error(`Reading a sync run: unknown status ${row.status}`);
-  if (!SYNC_TRIGGERS.includes(row.trigger as SyncTrigger)) throw new Error(`Reading a sync run: unknown trigger ${row.trigger}`);
+  const trigger = SYNC_TRIGGERS.find((candidate) => candidate === row.trigger);
+  if (trigger === undefined) throw new Error(`Reading a sync run: unknown trigger ${row.trigger}`);
   return {
     id: row.id,
     status: row.status,
-    trigger: row.trigger as SyncTrigger,
+    trigger,
     targetCursor: row.target_cursor,
     plannedCopies: Number(row.planned_copies),
     plannedRemovals: Number(row.planned_removals),
@@ -354,8 +362,4 @@ function toArray(value: readonly string[] | string): string[] {
   const inner = String(value).replace(/^\{|\}$/g, "");
   if (inner === "") return [];
   return (inner.match(/"((?:[^"\\]|\\.)*)"|[^,]+/g) ?? []).map((item) => (item.startsWith('"') ? item.slice(1, -1).replace(/\\(.)/g, "$1") : item));
-}
-
-function toDate(value: string | Date): Date {
-  return value instanceof Date ? value : new Date(value);
 }

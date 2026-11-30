@@ -5,8 +5,9 @@
 // and a sync session token with its vault key are stored only sealed, and only the adapter that reads the source opens
 // them. A sync vault's encryption password is never stored.
 import type { Queryable } from "@softure-ai/db";
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { isEncryptionVersion, type EncryptionVersion } from "./headless-sync/sync-crypto.ts";
+import { toDate } from "../row-values.ts";
 
 export type SourceStatus = "connected" | "disconnected";
 
@@ -142,137 +143,142 @@ export async function findSource(db: Queryable, userId: string): Promise<StoredS
   return row === undefined ? null : toSource(row);
 }
 
+type SourceKind = StoredSource["kind"];
+
+/** The columns each kind of source fills; replacing a source clears every other kind's columns. */
+const KIND_COLUMNS = {
+  github: ["github_installation_id", "github_repository_id", "repository_full_name", "default_branch"],
+  s3: ["s3_endpoint", "s3_region", "s3_bucket", "s3_prefix", "s3_credentials"],
+  dropbox: ["dropbox_account_id", "dropbox_folder", "dropbox_credentials"],
+  "headless-sync": [
+    "headless_vault_id",
+    "headless_vault_name",
+    "headless_host",
+    "headless_salt",
+    "headless_encryption",
+    "headless_encryption_version",
+    "headless_credentials",
+  ],
+} as const satisfies Record<SourceKind, readonly string[]>;
+
+type KindValues<K extends SourceKind> = Readonly<Record<(typeof KIND_COLUMNS)[K][number], string | number>>;
+
 /**
- * Connects (or reconnects) the account to one repository of an installation; an earlier source is replaced, and its
- * picked folders go when the repository differs.
+ * Connects (or reconnects) the account to a source of `kind`, replacing any earlier one, in one transaction that first
+ * locks the account's source row: a concurrent save of picks (which locks the same row) either lands before and is
+ * cleared here, or waits and sees the new source. Picks name folders of one place; they go unless the earlier source is
+ * the same place (`samePlace`, a condition on the stored row), since nothing is shared before a pick.
  */
+async function replaceSource<K extends SourceKind>(
+  db: Queryable,
+  input: { readonly userId: string; readonly kind: K; readonly values: KindValues<K>; readonly samePlace: SQL; readonly now: Date },
+): Promise<StoredSource> {
+  const now = input.now.toISOString();
+  const ownColumns: readonly string[] = KIND_COLUMNS[input.kind];
+  const values: Readonly<Record<string, string | number>> = input.values;
+  const allColumns = Object.values(KIND_COLUMNS).flat();
+  const insertColumns = sql.join(ownColumns.map((column) => sql.identifier(column)), sql`, `);
+  const insertValues = sql.join(ownColumns.map((column) => sql`${values[column]}`), sql`, `);
+  const updates = sql.join(
+    allColumns.map((column) => (ownColumns.includes(column) ? sql`${sql.identifier(column)} = EXCLUDED.${sql.identifier(column)}` : sql`${sql.identifier(column)} = NULL`)),
+    sql`, `,
+  );
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT id FROM vault.sources WHERE user_id = ${input.userId} FOR UPDATE`);
+    await tx.execute(sql`
+      DELETE FROM vault.shared_folders WHERE user_id = ${input.userId}
+        AND source_id IN (SELECT id FROM vault.sources WHERE user_id = ${input.userId} AND NOT (kind = ${input.kind} AND ${input.samePlace}))`);
+    const result = await tx.execute<SourceRow>(sql`
+      INSERT INTO vault.sources (user_id, kind, status, ${insertColumns}, connected_at, checked_at, disconnected_at)
+      VALUES (${input.userId}, ${input.kind}, 'connected', ${insertValues}, ${now}, ${now}, NULL)
+      ON CONFLICT (user_id) DO UPDATE SET kind = EXCLUDED.kind, status = 'connected', ${updates},
+        connected_at = EXCLUDED.connected_at, checked_at = EXCLUDED.checked_at, disconnected_at = NULL
+      RETURNING ${SOURCE_COLUMNS}`);
+    const row = result.rows[0];
+    if (row === undefined) throw new Error(`Saving the account's ${input.kind} source returned no row`);
+    return toSource(row);
+  });
+}
+
+/** Connects (or reconnects) the account to one repository of an installation; picks stay for the same repository. */
 export async function saveGithubSource(
   db: Queryable,
   input: { readonly userId: string; readonly installationId: number; readonly repository: GithubRepositoryRecord; readonly now: Date },
 ): Promise<StoredGithubSource> {
-  const now = input.now.toISOString();
-  // Picks name folders of one repository; another repository (or a bucket) starts with none (nothing shared before a
-  // pick).
-  await db.execute(sql`
-    DELETE FROM vault.shared_folders WHERE user_id = ${input.userId}
-      AND source_id IN (SELECT id FROM vault.sources WHERE user_id = ${input.userId}
-        AND (kind <> 'github' OR github_repository_id <> ${input.repository.id}))`);
-  const result = await db.execute<SourceRow>(sql`
-    INSERT INTO vault.sources (user_id, kind, status, github_installation_id, github_repository_id, repository_full_name,
-      default_branch, connected_at, checked_at, disconnected_at)
-    VALUES (${input.userId}, 'github', 'connected', ${input.installationId}, ${input.repository.id},
-      ${input.repository.fullName}, ${input.repository.defaultBranch}, ${now}, ${now}, NULL)
-    ON CONFLICT (user_id) DO UPDATE SET kind = EXCLUDED.kind, status = 'connected',
-      github_installation_id = EXCLUDED.github_installation_id, github_repository_id = EXCLUDED.github_repository_id,
-      repository_full_name = EXCLUDED.repository_full_name, default_branch = EXCLUDED.default_branch,
-      s3_endpoint = NULL, s3_region = NULL, s3_bucket = NULL, s3_prefix = NULL, s3_credentials = NULL,
-      dropbox_account_id = NULL, dropbox_folder = NULL, dropbox_credentials = NULL,
-      headless_vault_id = NULL, headless_vault_name = NULL, headless_host = NULL, headless_salt = NULL,
-      headless_encryption = NULL, headless_encryption_version = NULL, headless_credentials = NULL,
-      connected_at = EXCLUDED.connected_at, checked_at = EXCLUDED.checked_at, disconnected_at = NULL
-    RETURNING ${SOURCE_COLUMNS}`);
-  const row = result.rows[0];
-  if (row === undefined) throw new Error("Saving the account's GitHub source returned no row");
-  return toSource(row) as StoredGithubSource;
+  const saved = await replaceSource(db, {
+    userId: input.userId,
+    kind: "github",
+    values: {
+      github_installation_id: input.installationId,
+      github_repository_id: input.repository.id,
+      repository_full_name: input.repository.fullName,
+      default_branch: input.repository.defaultBranch,
+    },
+    samePlace: sql`github_repository_id = ${input.repository.id}`,
+    now: input.now,
+  });
+  return saved as StoredGithubSource;
 }
 
-/**
- * Connects (or reconnects, with new keys) the account to an S3 location; an earlier source is replaced, and its picked
- * folders go when the location differs.
- */
+/** Connects (or reconnects, with new keys) the account to an S3 location; picks stay for the same location. */
 export async function saveS3Source(
   db: Queryable,
   input: { readonly userId: string; readonly location: S3LocationRecord; readonly sealedCredentials: string; readonly now: Date },
 ): Promise<StoredS3Source> {
-  const now = input.now.toISOString();
   const { endpoint, region, bucket, prefix } = input.location;
-  await db.execute(sql`
-    DELETE FROM vault.shared_folders WHERE user_id = ${input.userId}
-      AND source_id IN (SELECT id FROM vault.sources WHERE user_id = ${input.userId}
-        AND (kind <> 's3' OR s3_endpoint <> ${endpoint} OR s3_bucket <> ${bucket} OR s3_prefix <> ${prefix}))`);
-  const result = await db.execute<SourceRow>(sql`
-    INSERT INTO vault.sources (user_id, kind, status, s3_endpoint, s3_region, s3_bucket, s3_prefix, s3_credentials,
-      connected_at, checked_at, disconnected_at)
-    VALUES (${input.userId}, 's3', 'connected', ${endpoint}, ${region}, ${bucket}, ${prefix}, ${input.sealedCredentials},
-      ${now}, ${now}, NULL)
-    ON CONFLICT (user_id) DO UPDATE SET kind = EXCLUDED.kind, status = 'connected',
-      github_installation_id = NULL, github_repository_id = NULL, repository_full_name = NULL, default_branch = NULL,
-      s3_endpoint = EXCLUDED.s3_endpoint, s3_region = EXCLUDED.s3_region, s3_bucket = EXCLUDED.s3_bucket,
-      s3_prefix = EXCLUDED.s3_prefix, s3_credentials = EXCLUDED.s3_credentials,
-      dropbox_account_id = NULL, dropbox_folder = NULL, dropbox_credentials = NULL,
-      headless_vault_id = NULL, headless_vault_name = NULL, headless_host = NULL, headless_salt = NULL,
-      headless_encryption = NULL, headless_encryption_version = NULL, headless_credentials = NULL,
-      connected_at = EXCLUDED.connected_at, checked_at = EXCLUDED.checked_at, disconnected_at = NULL
-    RETURNING ${SOURCE_COLUMNS}`);
-  const row = result.rows[0];
-  if (row === undefined) throw new Error("Saving the account's S3 source returned no row");
-  return toSource(row) as StoredS3Source;
+  const saved = await replaceSource(db, {
+    userId: input.userId,
+    kind: "s3",
+    values: { s3_endpoint: endpoint, s3_region: region, s3_bucket: bucket, s3_prefix: prefix, s3_credentials: input.sealedCredentials },
+    samePlace: sql`s3_endpoint = ${endpoint} AND s3_bucket = ${bucket} AND s3_prefix = ${prefix}`,
+    now: input.now,
+  });
+  return saved as StoredS3Source;
 }
 
 /**
- * Connects (or reconnects, with a new grant) the account to a Dropbox folder; an earlier source is replaced, and its
- * picked folders go when the Dropbox account or the folder differs.
+ * Connects (or reconnects, with a new grant) the account to a Dropbox folder; picks stay for the same Dropbox account
+ * and folder.
  */
 export async function saveDropboxSource(
   db: Queryable,
   input: { readonly userId: string; readonly accountId: string; readonly folder: string; readonly sealedCredentials: string; readonly now: Date },
 ): Promise<StoredDropboxSource> {
-  const now = input.now.toISOString();
-  await db.execute(sql`
-    DELETE FROM vault.shared_folders WHERE user_id = ${input.userId}
-      AND source_id IN (SELECT id FROM vault.sources WHERE user_id = ${input.userId}
-        AND (kind <> 'dropbox' OR dropbox_account_id <> ${input.accountId} OR lower(dropbox_folder) <> lower(${input.folder})))`);
-  const result = await db.execute<SourceRow>(sql`
-    INSERT INTO vault.sources (user_id, kind, status, dropbox_account_id, dropbox_folder, dropbox_credentials,
-      connected_at, checked_at, disconnected_at)
-    VALUES (${input.userId}, 'dropbox', 'connected', ${input.accountId}, ${input.folder}, ${input.sealedCredentials},
-      ${now}, ${now}, NULL)
-    ON CONFLICT (user_id) DO UPDATE SET kind = EXCLUDED.kind, status = 'connected',
-      github_installation_id = NULL, github_repository_id = NULL, repository_full_name = NULL, default_branch = NULL,
-      s3_endpoint = NULL, s3_region = NULL, s3_bucket = NULL, s3_prefix = NULL, s3_credentials = NULL,
-      dropbox_account_id = EXCLUDED.dropbox_account_id, dropbox_folder = EXCLUDED.dropbox_folder,
-      dropbox_credentials = EXCLUDED.dropbox_credentials,
-      headless_vault_id = NULL, headless_vault_name = NULL, headless_host = NULL, headless_salt = NULL,
-      headless_encryption = NULL, headless_encryption_version = NULL, headless_credentials = NULL,
-      connected_at = EXCLUDED.connected_at, checked_at = EXCLUDED.checked_at, disconnected_at = NULL
-    RETURNING ${SOURCE_COLUMNS}`);
-  const row = result.rows[0];
-  if (row === undefined) throw new Error("Saving the account's Dropbox source returned no row");
-  return toSource(row) as StoredDropboxSource;
+  const saved = await replaceSource(db, {
+    userId: input.userId,
+    kind: "dropbox",
+    values: { dropbox_account_id: input.accountId, dropbox_folder: input.folder, dropbox_credentials: input.sealedCredentials },
+    samePlace: sql`dropbox_account_id = ${input.accountId} AND lower(dropbox_folder) = lower(${input.folder})`,
+    now: input.now,
+  });
+  return saved as StoredDropboxSource;
 }
 
 /**
- * Connects (or reconnects, with a new session) the account to one remote vault of its sync subscription; an earlier
- * source is replaced, and its picked folders go when the vault differs.
+ * Connects (or reconnects, with a new session) the account to one remote vault of its sync subscription; picks stay
+ * for the same vault.
  */
 export async function saveHeadlessSyncSource(
   db: Queryable,
   input: { readonly userId: string; readonly vault: HeadlessSyncVaultRecord; readonly sealedCredentials: string; readonly now: Date },
 ): Promise<StoredHeadlessSyncSource> {
-  const now = input.now.toISOString();
   const { vault } = input;
-  await db.execute(sql`
-    DELETE FROM vault.shared_folders WHERE user_id = ${input.userId}
-      AND source_id IN (SELECT id FROM vault.sources WHERE user_id = ${input.userId}
-        AND (kind <> 'headless-sync' OR headless_vault_id <> ${vault.id}))`);
-  const result = await db.execute<SourceRow>(sql`
-    INSERT INTO vault.sources (user_id, kind, status, headless_vault_id, headless_vault_name, headless_host, headless_salt,
-      headless_encryption, headless_encryption_version, headless_credentials, connected_at, checked_at, disconnected_at)
-    VALUES (${input.userId}, 'headless-sync', 'connected', ${vault.id}, ${vault.name}, ${vault.host}, ${vault.salt},
-      ${vault.encryption}, ${vault.encryptionVersion}, ${input.sealedCredentials}, ${now}, ${now}, NULL)
-    ON CONFLICT (user_id) DO UPDATE SET kind = EXCLUDED.kind, status = 'connected',
-      github_installation_id = NULL, github_repository_id = NULL, repository_full_name = NULL, default_branch = NULL,
-      s3_endpoint = NULL, s3_region = NULL, s3_bucket = NULL, s3_prefix = NULL, s3_credentials = NULL,
-      dropbox_account_id = NULL, dropbox_folder = NULL, dropbox_credentials = NULL,
-      headless_vault_id = EXCLUDED.headless_vault_id, headless_vault_name = EXCLUDED.headless_vault_name,
-      headless_host = EXCLUDED.headless_host, headless_salt = EXCLUDED.headless_salt,
-      headless_encryption = EXCLUDED.headless_encryption, headless_encryption_version = EXCLUDED.headless_encryption_version,
-      headless_credentials = EXCLUDED.headless_credentials,
-      connected_at = EXCLUDED.connected_at, checked_at = EXCLUDED.checked_at, disconnected_at = NULL
-    RETURNING ${SOURCE_COLUMNS}`);
-  const row = result.rows[0];
-  if (row === undefined) throw new Error("Saving the account's sync source returned no row");
-  return toSource(row) as StoredHeadlessSyncSource;
+  const saved = await replaceSource(db, {
+    userId: input.userId,
+    kind: "headless-sync",
+    values: {
+      headless_vault_id: vault.id,
+      headless_vault_name: vault.name,
+      headless_host: vault.host,
+      headless_salt: vault.salt,
+      headless_encryption: vault.encryption,
+      headless_encryption_version: vault.encryptionVersion,
+      headless_credentials: input.sealedCredentials,
+    },
+    samePlace: sql`headless_vault_id = ${vault.id}`,
+    now: input.now,
+  });
+  return saved as StoredHeadlessSyncSource;
 }
 
 /**
@@ -420,8 +426,4 @@ function toSource(row: SourceRow): StoredSource {
     }
   }
   throw new Error(`Reading a vault source: unknown kind or missing fields (${row.kind})`);
-}
-
-function toDate(value: string | Date): Date {
-  return value instanceof Date ? value : new Date(value);
 }

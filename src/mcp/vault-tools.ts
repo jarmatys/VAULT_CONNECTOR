@@ -24,11 +24,14 @@ import { getPlanUsage } from "../vault/limits/plan-usage.ts";
 import { meterEmbedder } from "../vault/limits/embedding-spend.ts";
 import { explainEndedAccess } from "./access.ts";
 import { withSearchAllowance } from "./search-allowance.ts";
-import { loadSharedNotes, resolveNotePath, type SharedNotes } from "./shared-notes.ts";
+import { loadSharedNotes, matchFolder, normalizeFolder, resolveNotePath, type SharedNotes } from "./shared-notes.ts";
 import { wrapUntrusted } from "./untrusted.ts";
 import { formatMinute, renderVaultIndex } from "./vault-index.ts";
 
-/** What the tools read, resolved once per call (a listing of the tools opens nothing). */
+/**
+ * What the tools read. `server.ts` resolves it once for every account server it builds, before any method runs, so a
+ * `tools/list` resolves it too; the servers that only measure or describe the tool list never resolve it.
+ */
 export interface VaultReadContext {
   readonly db: Queryable;
   /** Null when the instance has no note store: nothing was synced and nothing can be read. */
@@ -118,7 +121,7 @@ export function registerVaultTools(server: McpServer, input: { readonly userId: 
           const note = resolveNotePath(args.path, shared.notes);
           if (note === null || ctx.storage === null) return toolError(formatMessage(copy.noteNotFound, { path: args.path }));
           const bytes = await createAccountNoteStorage(ctx.storage.storage, ctx.storage.keySecret, userId).readNote(note.path);
-          if (bytes === null) return toolError(formatMessage(copy.noteMissing, { path: note.path }));
+          if (bytes === null) return toolError(formatMessage(copy.noteMissing, { path: wrapUntrusted(note.path) }));
           return toolResult(wrapUntrusted(`# ${note.path}\n\n${cutNote(new TextDecoder().decode(bytes))}`));
         },
         { label: "get_note" },
@@ -138,9 +141,11 @@ export function registerVaultTools(server: McpServer, input: { readonly userId: 
           const shared = await loadSharedNotes(ctx.db, userId);
           const blocked = await explainEmpty(ctx, userId, shared);
           if (blocked !== null) return toolError(blocked);
-          const folder = args.folder === undefined ? null : normalizeFolder(args.folder);
-          if (folder !== null && !shared.folders.some((picked) => folder === picked || isUnderFolder(folder, picked))) {
-            return toolError(formatMessage(copy.searchFolderUnknown, { folder: folder === "" ? "/" : folder, folders: shared.folders.join(", ") }));
+          const requested = args.folder === undefined ? null : normalizeFolder(args.folder);
+          const folder = requested === null || requested === "" ? requested : resolveSearchFolder(requested, shared);
+          if (requested !== null && folder === null) {
+            // The assistant's own words are echoed as they are; the shared folders' names are the vault's, so data.
+            return toolError(formatMessage(copy.searchFolderUnknown, { folder: requested, folders: wrapUntrusted(shared.folders.join(", ")) }));
           }
           const mode = args.mode ?? "hybrid";
           const outcome = await withSearchAllowance({ db: ctx.db, clock: ctx.clock, config: ctx.config }, userId, (db) =>
@@ -188,9 +193,21 @@ export function cutNote(text: string): string {
   return `${characters.slice(0, MAX_NOTE_CHARACTERS).join("")}\n\n${formatMessage(copy.noteCut, { max: MAX_NOTE_CHARACTERS })}`;
 }
 
-/** A folder as an assistant may write it: trimmed, NFC, without leading or trailing slashes ("" is the top). */
-function normalizeFolder(folder: string): string {
-  return folder.normalize("NFC").trim().replace(/^\/+|\/+$/g, "");
+/**
+ * The shared folder a normalised, non-empty request names, spelled as in the vault: a shared folder (a pick or a folder
+ * of a shared note) equal to the request, else one that folds the same for case and accents, as `vault_index` resolves
+ * it; else the exact request when it lies under a pick (a folder with no note yet). Null when it names no shared folder.
+ */
+function resolveSearchFolder(requested: string, shared: SharedNotes): string | null {
+  const isShared = (folder: string) => shared.folders.some((picked) => folder === picked || isUnderFolder(folder, picked));
+  const folders = new Set(shared.folders);
+  for (const note of shared.notes) {
+    const segments = note.path.split("/").slice(0, -1);
+    for (let length = 1; length <= segments.length; length += 1) folders.add(segments.slice(0, length).join("/"));
+  }
+  const candidates = [...folders].filter(isShared);
+  // A folder under a pick that holds no note yet is still searchable by its exact name.
+  return matchFolder(requested, candidates) ?? (isShared(requested) ? requested : null);
 }
 
 export interface SearchAnswerInput {

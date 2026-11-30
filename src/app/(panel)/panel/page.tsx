@@ -9,14 +9,14 @@ import { PageHeader } from "@softure-ai/theme-notion";
 import { getModuleContext, getRequestDatabase } from "../../../auth/module-context.ts";
 import { Onboarding, type DescriptionNotice } from "../../../components/panel/Onboarding.tsx";
 import { PanelRefresher } from "../../../components/panel/PanelRefresher.tsx";
-import { readConnectorsError } from "../../../mcp/connector-paths.ts";
+import { getIndexModel } from "../../../lib/index-model.ts";
+import { getConnectorUrl, readConnectorsError } from "../../../mcp/connector-paths.ts";
 import { getVaultDescription } from "../../../mcp/profile/vault-description.ts";
 import { en } from "../../../messages/en.ts";
 import { loadOnboarding } from "../../../onboarding/load-onboarding.ts";
 import { getOnboarding } from "../../../onboarding/onboarding-steps.ts";
 import { PANEL_PATH } from "../../../panel-paths.ts";
 import { readEmbeddingSettings } from "../../../vault/index/embedding-settings.ts";
-import { KEYWORD_ONLY_MODEL } from "../../../vault/index/index-step.ts";
 import { findSource, getSourceLabel } from "../../../vault/sources/store.ts";
 import { readVaultStorageSettings } from "../../../vault/storage/storage-settings.ts";
 import { saveOnboardingDescriptionAction } from "./actions.ts";
@@ -31,7 +31,7 @@ export default async function PanelPage({ searchParams }: PanelPageProps) {
   const user = await requireUser({ next: PANEL_PATH });
   const query = await searchParams;
   const settings = readEmbeddingSettings(process.env);
-  const model = settings.kind === "none" ? KEYWORD_ONLY_MODEL : settings.model;
+  const model = getIndexModel(settings);
   const [ctx, db, { appOrigin }] = await Promise.all([getModuleContext(), getRequestDatabase(), getRequestOrigins(getSoftureConfig(), PANEL_PATH)]);
   const [loaded, source, description] = await Promise.all([
     loadOnboarding({ ...ctx, db }, { userId: user.id, model }),
@@ -51,7 +51,7 @@ export default async function PanelPage({ searchParams }: PanelPageProps) {
         sharedFolders={loaded.facts.sharedFolders}
         notes={loaded.facts.notes}
         indexed={loaded.facts.indexed}
-        connectorUrl={`${appOrigin}/api/mcp`}
+        connectorUrl={getConnectorUrl(appOrigin)}
         description={description}
         descriptionNotice={toDescriptionNotice(query)}
         descriptionAction={saveOnboardingDescriptionAction}
