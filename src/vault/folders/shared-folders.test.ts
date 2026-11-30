@@ -15,8 +15,8 @@ const KNOWN = new Set(["Work", "Work/Clients", "Personal", "Personal/Health", "A
 const NOTES = { id: 501, fullName: "alice/notes", defaultBranch: "main" };
 const T0 = new Date("2026-11-17T12:00:00Z");
 const T1 = new Date("2026-11-17T13:00:00Z");
-// Stands in for a sealed key pair: the store keeps the text as it is and never opens it.
-const FICTIONAL_SEALED_KEYS = "sealed-key-pair-of-the-test";
+// Stands in for a sealed key pair (its shape only): the store keeps the text as it is and never opens it.
+const FICTIONAL_SEALED_KEYS = "v1.test-key.fictional-nonce.fictional-cipher";
 
 describe("a pick", () => {
   it("keeps the minimal set: duplicates and folders under a picked folder dropped, sorted", () => {
