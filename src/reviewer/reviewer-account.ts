@@ -5,7 +5,7 @@
 import { createTemporaryPassword, registerUser } from "@softure-ai/auth/server";
 import { users } from "@softure-ai/auth";
 import { extendTrialManually } from "@softure-ai/billing/server";
-import { err, ok, type FetchFunction, type ModuleContext, type Result } from "@softure-ai/core";
+import { err, ok, type Err, type FetchFunction, type ModuleContext, type Ok, type Result } from "@softure-ai/core";
 import type { Queryable } from "@softure-ai/db";
 import { eraseUserData } from "@softure-ai/privacy/server";
 import { eq } from "drizzle-orm";
@@ -53,20 +53,37 @@ export type ReviewerErrorCode =
   | "reviewer.trial_refused";
 
 /**
- * Creates the reviewer's account and its vault. A step that fails after the account exists erases it again, so a
- * failed run leaves nothing behind and can simply be repeated.
+ * A step failed (`failedStep`) and erasing the account it had created was refused: the account `userId` is still there
+ * and the operator removes it (`--remove`).
  */
-export async function createReviewerAccount(ctx: ReviewerContext, input: ReviewerAccountInput): Promise<Result<ReviewerAccount, ReviewerErrorCode>> {
+export type ReviewerCleanupFailure = Err<"reviewer.cleanup_failed"> & { readonly userId: string; readonly failedStep: ReviewerErrorCode };
+
+export type ReviewerAccountResult = Ok<ReviewerAccount> | Err<ReviewerErrorCode> | ReviewerCleanupFailure;
+
+/**
+ * Creates the reviewer's account and its vault. A step that fails or throws after the account exists erases it again,
+ * so a failed run leaves nothing behind and can simply be repeated; a throw is passed on once the account is erased.
+ */
+export async function createReviewerAccount(ctx: ReviewerContext, input: ReviewerAccountInput): Promise<ReviewerAccountResult> {
   if (!Number.isInteger(input.days) || input.days < 1 || input.days > REVIEWER_MAX_DAYS) return err("reviewer.days_invalid");
   const password = createTemporaryPassword();
   const registered = await registerUser(ctx, { email: input.email, password, hasConsented: true, clientKey: CLIENT_KEY });
   if (!registered.ok) return err(registered.error === "auth.email_taken" ? "reviewer.email_taken" : "reviewer.registration_refused");
   const userId = registered.value.user.id;
 
-  const prepared = await prepareVault(ctx, userId, input);
+  let prepared: Awaited<ReturnType<typeof prepareVault>>;
+  try {
+    prepared = await prepareVault(ctx, userId, input);
+  } catch (error) {
+    const erased = await eraseUserData(ctx, userId).catch((eraseError: unknown) => {
+      throw new AggregateError([error, eraseError], `createReviewerAccount: preparing the account ${userId} threw and erasing it threw too`);
+    });
+    if (!erased.ok) throw new Error(`createReviewerAccount: preparing the account ${userId} threw and erasing it was refused (${erased.error})`, { cause: error });
+    throw error;
+  }
   if (!prepared.ok) {
-    await eraseUserData(ctx, userId);
-    return prepared;
+    const erased = await eraseUserData(ctx, userId);
+    return erased.ok ? prepared : { ok: false, error: "reviewer.cleanup_failed", userId, failedStep: prepared.error };
   }
   return ok({ userId, email: registered.value.user.email, password, accessEndsAt: prepared.value.accessEndsAt, sharedFolders: prepared.value.folders });
 }

@@ -34,7 +34,11 @@ async function main(): Promise<number> {
     }
     const created = await createReviewerAccount({ ...ctx, s3: readS3SourceSettings(process.env) }, { email: command.email, days: command.days, vault: vault.value });
     if (!created.ok) {
-      console.error(`reviewer-account: creating ${command.email} failed: ${created.error}`);
+      console.error(
+        created.error === "reviewer.cleanup_failed"
+          ? `reviewer-account: creating ${command.email} failed (${created.failedStep}) and erasing the account ${created.userId} was refused; remove it with --remove --email=${command.email}`
+          : `reviewer-account: creating ${command.email} failed: ${created.error}`,
+      );
       return 1;
     }
     console.log(

@@ -6,6 +6,7 @@
 import { formatMessage } from "@softure-ai/core";
 import { en } from "../messages/en.ts";
 import { findEndedAccess, type EndedAccess } from "../vault/limits/ended-access.ts";
+import { formatDay } from "./vault-index.ts";
 import type { VaultReadContext } from "./vault-tools.ts";
 
 const copy = en.mcp.answers;
@@ -21,8 +22,4 @@ export function describeEndedAccess(ended: EndedAccess, siteUrl: string): string
   return ended.isPastGrace
     ? formatMessage(copy.accessEndedRemoved, { endedOn: formatDay(ended.since), siteUrl })
     : formatMessage(copy.accessEnded, { endedOn: formatDay(ended.since), removedOn: formatDay(ended.removeAt), siteUrl });
-}
-
-function formatDay(date: Date): string {
-  return date.toISOString().slice(0, 10);
 }

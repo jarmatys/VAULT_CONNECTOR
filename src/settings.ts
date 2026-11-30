@@ -1,6 +1,8 @@
 // The app's settings from the environment. Every value that differs between the hosted instance and a self-hosted one
 // (the address, the database) is an environment variable; the defaults are for a local, throwaway setup only.
 
+import { readNonEmpty } from "./lib/env-values.ts";
+
 /** The local Postgres a developer or the CI job runs; a throwaway database, so its password is not a secret. */
 export const LOCAL_DATABASE_URL = "postgresql://postgres:postgres@localhost:5432/vaultconnector";
 
@@ -90,9 +92,4 @@ function readOperator(env: Environment): Operator | null {
   const name = readNonEmpty(env.OPERATOR_NAME);
   if (name === undefined) return null;
   return { name, contact: readNonEmpty(env.OPERATOR_CONTACT) ?? null };
-}
-
-function readNonEmpty(value: string | undefined): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed === undefined || trimmed === "" ? undefined : trimmed;
 }

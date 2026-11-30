@@ -23,6 +23,27 @@ import { listNotes } from "../vault/sync/sync-store.ts";
 import { createVaultTestDatabase, type TestDatabase } from "../vault/testing/test-database.ts";
 import { createReviewerAccount, removeReviewerAccount, REVIEWER_MAX_DAYS, type ReviewerContext } from "./reviewer-account.ts";
 
+/** Switches that make one step of the account's preparation, or its erasure, fail; every test starts with none. */
+const failures = vi.hoisted(() => ({ isTrialThrowing: false, isEraseRefused: false }));
+
+vi.mock("@softure-ai/billing/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@softure-ai/billing/server")>();
+  return {
+    ...actual,
+    extendTrialManually: (...args: Parameters<typeof actual.extendTrialManually>) =>
+      failures.isTrialThrowing ? Promise.reject(new Error("extendTrialManually: the test made it throw")) : actual.extendTrialManually(...args),
+  };
+});
+
+vi.mock("@softure-ai/privacy/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@softure-ai/privacy/server")>();
+  return {
+    ...actual,
+    eraseUserData: (...args: Parameters<typeof actual.eraseUserData>) =>
+      failures.isEraseRefused ? Promise.resolve({ ok: false as const, error: "privacy.deletion_refused" as const }) : actual.eraseUserData(...args),
+  };
+});
+
 const FIXTURE_DIR = join(import.meta.dirname, "../../content/reviewer-vault");
 const KEYS = { accessKeyId: "AKIAFICTIONALREVIEW1", secretAccessKey: "fictional-secret-for-reviewer-tests" };
 const VAULT = { endpoint: "http://127.0.0.1:9000/s3", region: "", bucket: "reviewer-vault", prefix: "", ...KEYS };
@@ -51,6 +72,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  failures.isTrialThrowing = false;
+  failures.isEraseRefused = false;
   vi.unstubAllEnvs();
   await database.close();
 });
@@ -117,6 +140,28 @@ describe("the reviewer account", () => {
     const result = await createReviewerAccount(context(), { email: EMAIL, days: 14, vault: { ...VAULT, secretAccessKey: "not-the-secret" } });
     expect(result).toEqual({ ok: false, error: "reviewer.vault_unreachable" });
     expect(await countUsers()).toBe(0);
+  });
+
+  it("erases the new account again when a step throws, and passes the throw on", async () => {
+    failures.isTrialThrowing = true;
+    await expect(createReviewerAccount(context(), { email: EMAIL, days: 14, vault: VAULT })).rejects.toThrow("extendTrialManually: the test made it throw");
+    expect(await countUsers()).toBe(0);
+  });
+
+  it("names the account that is left when a step fails and its erasure is refused", async () => {
+    failures.isEraseRefused = true;
+    const result = await createReviewerAccount(context(), { email: EMAIL, days: 14, vault: { ...VAULT, secretAccessKey: "not-the-secret" } });
+    const rows = await database.db.execute<{ id: string }>(sql`SELECT id FROM auth.users WHERE email = ${EMAIL}`);
+    expect(rows.rows).toHaveLength(1);
+    expect(result).toEqual({ ok: false, error: "reviewer.cleanup_failed", userId: rows.rows[0]?.id, failedStep: "reviewer.vault_unreachable" });
+  });
+
+  it("names the account in the error when a step throws and its erasure is refused", async () => {
+    failures.isTrialThrowing = true;
+    failures.isEraseRefused = true;
+    const attempt = createReviewerAccount(context(), { email: EMAIL, days: 14, vault: VAULT });
+    await expect(attempt).rejects.toThrow(/^createReviewerAccount: preparing the account [0-9a-f-]{36} threw and erasing it was refused \(privacy\.deletion_refused\)$/);
+    expect(await countUsers()).toBe(1);
   });
 
   it("erases the new account again when the bucket holds no folder of notes", async () => {
