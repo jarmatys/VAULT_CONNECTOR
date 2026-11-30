@@ -54,6 +54,25 @@ describe("createPublicEndpointFetch", () => {
     expect(sent).toEqual([{ url: "https://s3.fictional-store.test/notes?list-type=2", redirect: "manual" }]);
   });
 
+  it("resolves a public host once per fetch and a refused host again on every request", async () => {
+    const { fetch } = createRecordingFetch();
+    let lookups = 0;
+    let addresses = ["10.0.0.5"];
+    const resolveHost: ResolveHost = (host, family, done) => {
+      lookups += 1;
+      resolveTo(...addresses)(host, family, done);
+    };
+    const guarded = createPublicEndpointFetch({ fetch, resolveHost });
+
+    await expect(guarded("https://s3.fictional-store.test/a", { method: "GET" })).rejects.toBeInstanceOf(BlockedEndpointError);
+    addresses = ["8.8.8.8"];
+    await guarded("https://s3.fictional-store.test/a", { method: "GET" });
+    await guarded("https://s3.fictional-store.test/b", { method: "GET" });
+    await guarded("https://s3.fictional-store.test/c", { method: "GET" });
+
+    expect(lookups).toBe(2);
+  });
+
   it.each([
     ["a host that resolves to a private address", "https://s3.fictional-store.test/notes", resolveTo("192.168.1.10")],
     ["a host that does not resolve", "https://s3.fictional-store.test/notes", unresolvable],

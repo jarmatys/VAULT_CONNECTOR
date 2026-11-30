@@ -43,11 +43,17 @@ export async function findHostReach(hostname: string, resolveHost: ResolveHost =
 /** A fetch that sends a request only to `https` on port 443 of a host whose every address is public. */
 export function createPublicEndpointFetch(options: { readonly fetch?: FetchFunction; readonly resolveHost?: ResolveHost } = {}): FetchFunction {
   const send: FetchFunction = options.fetch ?? ((input, init) => fetch(input, init));
+  // A host found public is not resolved again by this fetch (one adapter, one step): a lookup per file read would
+  // double the requests of a step. A refused host is looked up again on the next request.
+  const publicHosts = new Set<string>();
   return async (input, init) => {
     const url = new URL(typeof input === "string" ? input : input.toString());
     if (url.protocol !== "https:" || (url.port !== "" && Number(url.port) !== PUBLIC_S3_PORT)) throw new BlockedEndpointError(url.hostname, "not_https");
-    const reach = await findHostReach(url.hostname, options.resolveHost);
-    if (reach !== "public") throw new BlockedEndpointError(url.hostname, reach);
+    if (!publicHosts.has(url.hostname)) {
+      const reach = await findHostReach(url.hostname, options.resolveHost);
+      if (reach !== "public") throw new BlockedEndpointError(url.hostname, reach);
+      publicHosts.add(url.hostname);
+    }
     return send(input, { ...init, redirect: "manual" });
   };
 }
