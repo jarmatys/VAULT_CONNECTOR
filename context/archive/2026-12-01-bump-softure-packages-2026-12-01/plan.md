@@ -23,7 +23,7 @@
 
 ## Progress
 
-- [x] Phase 1: bump. Locally: typecheck 0, lint 0, unit suite green, `npx softure-skills doctor` OK,
+- [x] Phase 1: bump — ec1ed33. Locally: typecheck 0, lint 0, unit suite green, `npx softure-skills doctor` OK,
   `doctor --audit` no high or critical. Red/green: with `requireUser` replaced in `panel/status/page.tsx`, both
   tests of `pages-check.test.ts` fail naming `/panel/status`; restored, both pass. The release-workflows guard went
   red on the old `skills@0.41.2` pin in `checks.yml` until it moved to 0.42.1.

@@ -1,12 +1,13 @@
 ---
 change_id: bump-softure-packages-2026-12-01
 title: "Every SOFTURE package and pin is on its newest published version"
-status: impl_reviewed
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/bump-softure-2026-12-01
 created: 2026-12-01
 updated: 2026-12-01
+archived_at: 2026-12-01
 ---
 
 ## Intent
@@ -25,6 +26,7 @@ deploy pins (0.7.10) are current. Nothing is held (`routines.packageUpdates` is 
 
 - Research and frame skipped: a dependency bump; the findings (each CHANGELOG's "Migrate" lines) are in plan.md.
 - No release, no deploy: this rides the next release the owner orders.
+- Archived 2026-12-01: six SOFTURE packages on their newest version, the skills pin moved, a page-check guard added.
 
 ## Done
 
