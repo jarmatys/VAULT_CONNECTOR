@@ -20,6 +20,11 @@ The repository is **public from its first commit** and every file in it can be r
 
 Owner, 2026-11-09, 2026-11-16 and 2026-11-17. They take precedence over the managed block below where the two differ.
 
+- **The project is paused** (owner, 2026-12-01). Until the owner raises the topic again in the project chat: no
+  roadmap run, no item thread, no report routine and no scheduled package update (that task is disabled, not
+  deleted). Everything that waits for the owner is an item of the later roadmap
+  (`context/foundation/roadmaps/roadmap-later.md`, VL-1 to VL-18); it overrides the managed block's "Start of a run".
+
 - **Public repository, AGPL-3.0.** Never commit personal data, server addresses or IPs, account IDs, secrets or the
   names of the owner's private projects. Secrets and addresses live in GitHub Environments and variables. Tests use
   fictional vaults only. Public text (README, issues, pull requests, commits, `context/`) stays neutral and
