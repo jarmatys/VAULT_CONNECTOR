@@ -4,131 +4,130 @@
   "mode": "autonomous",
   "main_branch": "master",
   "chat_language": "pl",
-  "updated_at": "2026-12-01T13:54:34Z",
+  "updated_at": "2026-12-01T19:44:00Z",
   "active_roadmap": null,
-  "queued": [],
-  "open_changes": [],
-  "owner_queue": [
+  "queued": [
     {
-      "id": "oq-4f30b7e9af",
-      "kind": "secret",
-      "source": "context/foundation/archive/2026-11-18-roadmap.md#Before the next release",
-      "item": "VC-21",
-      "since": "2026-11-18",
-      "text": "Owner step: Dropbox app: in the Dropbox App Console a scoped app with only `files.metadata.read` and `files.content.read`, redirect URI `https://<APP_DOMAIN>/panel/source/dropbox/callback`, then production status; its key and secret as `DROPBOX_APP_KEY` and `DROPBOX_APP_SECRET` in the `production` environment's secrets (the Worker requires them; `docs/deployment.md`, Owner steps 6) (**VC-21**)."
-    },
-    {
-      "id": "oq-ea545f1511",
-      "kind": "secret",
-      "source": "context/foundation/archive/2026-11-18-roadmap.md#Before the next release",
-      "item": "VC-15",
-      "since": "2026-11-18",
-      "text": "Owner step: Stripe account for the product: a restricted key (Checkout Sessions write, Refunds write) as `STRIPE_SECRET_KEY`, a webhook endpoint `<APP_ORIGIN>/api/billing/webhook` (events `checkout.session.completed`, `charge.refunded`) whose signing secret is `STRIPE_WEBHOOK_SECRET`, both in the `production` environment's secrets (the Worker requires them); the prices in `src/lib/plans.ts` and the grace period `GRACE_DAYS` (30 days) (`docs/deployment.md`, Owner steps 7) (**VC-15**)."
-    },
-    {
-      "id": "oq-d028913deb",
-      "kind": "secret",
-      "source": "context/foundation/archive/2026-11-18-roadmap.md#Before the next release",
-      "item": "VC-10",
-      "since": "2026-11-18",
-      "text": "Owner step: `pg_trgm` next to `vector` on Neon, the Workers AI permission on the API token, and, on the owner's yes for the paid calls, `npm run index:hit-rate` against bge-m3 (`docs/deployment.md`, Owner steps 2, 7) (**VC-10**)."
-    },
-    {
-      "id": "oq-37964a58c4",
-      "kind": "step",
-      "source": "context/foundation/archive/2026-11-18-roadmap.md#Before the next release",
-      "item": "VC-23",
-      "since": "2026-11-18",
-      "text": "Owner step: after the first release, say the word for one measuring run on the hosted instance (the measured goals again on Workers, Neon and R2; the real-model search is a paid call); its table replaces the one in `docs/measurements.md` (`context/backlog/measured-gaps.md`) (**VC-23**)."
-    },
-    {
-      "id": "oq-4fd04feaea",
-      "kind": "step",
-      "source": "context/foundation/archive/2026-11-18-roadmap.md#Before the next release",
-      "item": "VC-4",
-      "since": "2026-11-18",
-      "text": "Owner step: buy the domain and set `APP_DOMAIN` and `APP_ORIGIN` (**VC-4**)."
-    },
-    {
-      "id": "oq-9ae87181e7",
-      "kind": "secret",
-      "source": "context/foundation/archive/2026-11-18-roadmap.md#Before the next release",
-      "item": "VC-4",
-      "since": "2026-11-18",
-      "text": "Owner step: dedicated Cloudflare account (Workers, R2 bucket with the EU jurisdiction, Hyperdrive, DNS), Neon project in an EU region with pgvector, and the `production` environment's secrets and variables named in `docs/deployment.md` (**VC-4**)."
-    },
-    {
-      "id": "oq-8e549f6876",
-      "kind": "secret",
-      "source": "context/foundation/archive/2026-11-18-roadmap.md#Before the next release",
-      "item": "VC-20",
-      "since": "2026-11-18",
-      "text": "Owner step: generate `VAULT_SOURCE_KEYS` (`npx softure-connections key`) into the `production` environment's secrets; the Worker requires it (`docs/deployment.md`, Owner steps 6) (**VC-20**)."
-    },
-    {
-      "id": "oq-34a966f1b8",
-      "kind": "step",
-      "source": "context/foundation/archive/2026-11-18-roadmap.md#Before the next release",
-      "item": "VC-22",
-      "since": "2026-11-18",
-      "text": "Owner step: live probe of the Obsidian Sync source with a real subscription (one standard and one end-to-end vault: connect, pick, sync a few notes) before the release that enables it; it uses `VAULT_SOURCE_KEYS` (**VC-22**)."
-    },
-    {
-      "id": "oq-97ed1487cc",
-      "kind": "step",
-      "source": "context/foundation/archive/2026-11-18-roadmap.md#Before the next release",
-      "item": "VC-2",
-      "since": "2026-11-18",
-      "text": "Owner step: mail sending domain and provider key (**VC-2**, **VC-5**)."
-    },
-    {
-      "id": "oq-6caadd6598",
-      "kind": "step",
-      "source": "context/foundation/archive/2026-11-18-roadmap.md#Before the next release",
-      "item": "VC-13",
-      "since": "2026-11-18",
-      "text": "Owner step: observability backend account (OTLP endpoint and headers as `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`), a contact point named `VaultConnector operator`, and `npm run grafana:alerts` to apply `grafana/alert-rules.json`; the operator's alert address as `ALERTS_MAIL_TO` and the admin list as `ADMIN_EMAILS` (`docs/deployment.md`, Owner steps 11) (**VC-13**)."
-    },
-    {
-      "id": "oq-31fe2b6400",
-      "kind": "secret",
-      "source": "context/foundation/archive/2026-11-18-roadmap.md#Before the next release",
-      "item": "VC-6",
-      "since": "2026-11-18",
-      "text": "Owner step: on that GitHub App, \"Metadata: read-only\" too, Setup URL `<APP_ORIGIN>/panel/source/github/setup`, a second callback URL `<APP_ORIGIN>/panel/source/github/callback`, a private key; `GH_APP_ID`, `GH_APP_SLUG` and `GH_APP_PRIVATE_KEY` (**VC-6**)."
-    },
-    {
-      "id": "oq-fa006b56ca",
-      "kind": "secret",
-      "source": "context/foundation/archive/2026-11-18-roadmap.md#Before the next release",
-      "item": "VC-5",
-      "since": "2026-11-18",
-      "text": "Owner step: one GitHub App for sign-in and the vault source: callback `<APP_ORIGIN>/api/auth/oidc/github/callback`, \"Email addresses: read-only\", \"Contents: read-only\"; `GH_AUTH_CLIENT_ID` and `GH_AUTH_CLIENT_SECRET` (**VC-5**, **VC-6**)."
-    },
-    {
-      "id": "oq-2ad15421ee",
-      "kind": "secret",
-      "source": "context/foundation/archive/2026-11-18-roadmap.md#Before the next release",
-      "item": "VC-17",
-      "since": "2026-11-18",
-      "text": "Owner step: reviewer account for the directory: upload `content/reviewer-vault/` to a bucket with a read-only key, set the `REVIEWER_VAULT_*` values, run `npm run reviewer -- --email=<reviewer address> --days=30`, give the printed password in the submission, and remove the account after the review (`docs/deployment.md`, Owner steps 13) (**VC-17**)."
-    },
-    {
-      "id": "oq-320c33464e",
-      "kind": "step",
-      "source": "context/foundation/archive/2026-11-18-roadmap.md#Before the next release",
-      "item": "VC-3",
-      "since": "2026-11-18",
-      "text": "Owner step: set `OPERATOR_NAME` and `OPERATOR_CONTACT` (the operator named in the privacy policy and the terms; read at build time) (**VC-3**)."
-    },
-    {
-      "id": "oq-313fb34630",
-      "kind": "step",
-      "source": "context/foundation/archive/2026-11-18-roadmap.md#Before the next release",
-      "item": "VC-14",
-      "since": "2026-11-18",
-      "text": "Owner step: set each plan's limits (notes, storage in MiB, searches a month) and the placeholder prices in `src/lib/plans.ts` (trial, paid, read-only after access ends); the hosted instance enforces them, a self-hosted one sets `PLAN_LIMITS=unlimited` (**VC-14**)."
+      "slug": "later",
+      "title": "Roadmap later: what waits for the owner before the hosted product can go live",
+      "status": "waiting",
+      "path": "context/foundation/roadmaps/roadmap-later.md",
+      "start_condition": "the owner picks an item up",
+      "done": 0,
+      "total": 18,
+      "items": [
+        {
+          "id": "VL-1",
+          "change_id": "owner-buys-product-domain",
+          "outcome": "the product's domain is bought on the product's own Cloudflare account, its zone kept there with Always Use HTTPS and HSTS on, and `APP_DOMAIN` and `APP_ORIGIN` set as repository variables",
+          "status": "blocked"
+        },
+        {
+          "id": "VL-2",
+          "change_id": "owner-opens-cloudflare-and-neon",
+          "outcome": "a dedicated Cloudflare account (Workers Paid, Hyperdrive, two R2 buckets in the EU jurisdiction, DNS), a Neon project in an EU region with `vector`, two database roles, the age key pair, the Cloudflare API token and the GitHub environments `production` and `backup-verify` filled with the values `docs/deployment.md` names",
+          "status": "blocked"
+        },
+        {
+          "id": "VL-3",
+          "change_id": "owner-enables-search-extensions",
+          "outcome": "`pg_trgm` is enabled next to `vector` on Neon, the API token carries the Workers AI permission (Read), and, only on the owner's yes for the paid calls, `npm run index:hit-rate` against bge-m3 reports 90% or more",
+          "status": "blocked"
+        },
+        {
+          "id": "VL-4",
+          "change_id": "owner-sets-up-mail-sending",
+          "outcome": "a mail sending domain is verified with the provider and `RESEND_API_KEY` (sending access to that domain only), `MAIL_FROM` and `MAILING_UNSUBSCRIBE_SECRET` are in the `production` environment",
+          "status": "blocked"
+        },
+        {
+          "id": "VL-5",
+          "change_id": "owner-creates-sign-in-github-app",
+          "outcome": "one GitHub App for sign-in and the vault source exists with the callback `<APP_ORIGIN>/api/auth/oidc/github/callback`, \"Email addresses: read-only\" and \"Contents: read-only\", and its `GH_AUTH_CLIENT_ID` and `GH_AUTH_CLIENT_SECRET` are in `production`",
+          "status": "blocked"
+        },
+        {
+          "id": "VL-6",
+          "change_id": "owner-configures-source-github-app",
+          "outcome": "the same GitHub App also has \"Metadata: read-only\", the Setup URL `<APP_ORIGIN>/panel/source/github/setup`, a second callback `<APP_ORIGIN>/panel/source/github/callback`, a private key and the push webhook; `GH_APP_ID`, `GH_APP_SLUG` and `GH_APP_PRIVATE_KEY` are in `production`",
+          "status": "blocked"
+        },
+        {
+          "id": "VL-7",
+          "change_id": "owner-connects-observability",
+          "outcome": "`OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_HEADERS` point at the product's own observability stack, the contact point `VaultConnector operator` exists, `npm run grafana:alerts -- --commit` applied `grafana/alert-rules.json`, and `ALERTS_MAIL_TO` and `ADMIN_EMAILS` are set",
+          "status": "blocked"
+        },
+        {
+          "id": "VL-8",
+          "change_id": "owner-opens-stripe-account",
+          "outcome": "the product's own Stripe account has a restricted key (Checkout Sessions write, Refunds write) as `STRIPE_SECRET_KEY` and a webhook `<APP_ORIGIN>/api/billing/webhook` (`checkout.session.completed`, `charge.refunded`) whose secret is `STRIPE_WEBHOOK_SECRET`, both in `production`; prices stay 5.00 EUR a month and 50.00 EUR a year, grace `GRACE_DAYS` 30",
+          "status": "blocked"
+        },
+        {
+          "id": "VL-9",
+          "change_id": "owner-names-operator",
+          "outcome": "`OPERATOR_NAME` and `OPERATOR_CONTACT` are set (read at build time) and the privacy policy and the terms show them",
+          "status": "blocked"
+        },
+        {
+          "id": "VL-10",
+          "change_id": "owner-generates-vault-source-keys",
+          "outcome": "`VAULT_SOURCE_KEYS` generated with `npx softure-connections key` is in the `production` environment's secrets",
+          "status": "blocked"
+        },
+        {
+          "id": "VL-11",
+          "change_id": "owner-creates-dropbox-app",
+          "outcome": "a scoped Dropbox app with only `files.metadata.read` and `files.content.read`, redirect URI `https://<APP_DOMAIN>/panel/source/dropbox/callback`, in production status, with `DROPBOX_APP_KEY` and `DROPBOX_APP_SECRET` in `production`",
+          "status": "blocked"
+        },
+        {
+          "id": "VL-12",
+          "change_id": "owner-sets-plan-limits",
+          "outcome": "each plan's limits (notes, storage in MiB, searches a month) for the trial, the paid plans and the read-only state are set in `src/lib/plans.ts` through a pull request; prices already set (5.00 EUR a month, 50.00 EUR a year)",
+          "status": "blocked"
+        },
+        {
+          "id": "VL-13",
+          "change_id": "owner-probes-obsidian-sync",
+          "outcome": "one standard and one end-to-end encrypted vault connect, pick folders and sync a few notes on a real Obsidian Sync subscription, before the release that enables that source; the hosted version never stores the vault password",
+          "status": "blocked"
+        },
+        {
+          "id": "VL-14",
+          "change_id": "first-hosted-release",
+          "outcome": "on the owner's word for the release, `auto-release` runs on `master`, `release` finishes green (migrate, deploy, verify), `https://<APP_DOMAIN>/api/health` answers, `PRODUCTION_LIVE=true` is set and the first `backup` and `backup verify` are green",
+          "status": "blocked"
+        },
+        {
+          "id": "VL-15",
+          "change_id": "hosted-measuring-run",
+          "outcome": "after the first release and on the owner's word, one measuring run repeats the measured goals on Workers, Neon and R2 (the real-model search is a paid call) and its table replaces the one in `docs/measurements.md`; the gaps in `context/backlog/measured-gaps.md` are closed",
+          "status": "blocked"
+        },
+        {
+          "id": "VL-16",
+          "change_id": "claude-directory-submission",
+          "outcome": "a reviewer account exists (`content/reviewer-vault/` in its own bucket with a read-only key, `REVIEWER_VAULT_*`, `npm run reviewer -- --email=<reviewer address> --days=30`), the connector is submitted with the MCP endpoint, docs and privacy policy, and the account is removed after the review",
+          "status": "blocked"
+        },
+        {
+          "id": "VL-17",
+          "change_id": "gitguardian-false-positives",
+          "outcome": "the GitGuardian findings on test fixtures that gitleaks passes are marked \"Skip: false positive\" in the GitGuardian dashboard, so the check is green again (optional)",
+          "status": "blocked"
+        },
+        {
+          "id": "VL-18",
+          "change_id": "self-host-image-on-ghcr",
+          "outcome": "on the owner's decision (registry, tags, signing), a workflow publishes the self-host image to GHCR and `VAULTCONNECTOR_IMAGE` defaults to it, so an update is a pull (optional)",
+          "status": "blocked"
+        }
+      ]
     }
   ],
+  "open_changes": [],
+  "owner_queue": [],
   "last_release": null
 }
