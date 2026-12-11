@@ -7,7 +7,7 @@ import { sql } from "drizzle-orm";
 import { toDate } from "../row-values.ts";
 
 /** How long a link may take from the consent page back to the callback. */
-export const LINK_STATE_TTL_MS = 10 * 60 * 1000;
+const LINK_STATE_TTL_MS = 10 * 60 * 1000;
 
 type LinkKind = "github" | "dropbox";
 
