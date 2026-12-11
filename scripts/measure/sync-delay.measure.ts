@@ -11,7 +11,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import config from "../../softure.config.ts";
 import { createFakeEmbedder, createVaultFixture, KEY_SECRET, type VaultFixture } from "../../src/mcp/testing/vault-fixture.ts";
 import { createVaultIndexJobHandlers, VAULT_INDEX_CHECK_QUEUE, VAULT_INDEX_QUEUE } from "../../src/vault/index/index-jobs.ts";
-import type { FakeSource } from "../../src/vault/testing/fake-source.ts";
+import { toOpenedSource, type FakeSource } from "../../src/vault/testing/fake-source.ts";
 import { createVaultSyncJobHandlers, enqueueVaultSync, VAULT_SYNC_CHECK_QUEUE, VAULT_SYNC_QUEUE } from "../../src/vault/sync/sync-jobs.ts";
 import { createAssistantHarness, type AssistantHarness } from "./assistant-harness.ts";
 import { getMeasureDir, MEASURES, writeMeasureRecords, type MeasureRecord } from "./measurements.ts";
@@ -37,7 +37,7 @@ async function tick(): Promise<number> {
   fixture.clock.advance(MINUTE_MS);
   const store = { storage: fixture.storage, keySecret: KEY_SECRET };
   const handlers = {
-    ...createVaultSyncJobHandlers({ storage: store, openSource: () => source }),
+    ...createVaultSyncJobHandlers({ storage: store, openSource: () => toOpenedSource(source) }),
     ...createVaultIndexJobHandlers({ storage: store, embedder: createFakeEmbedder() }),
   };
   const started = performance.now();

@@ -68,8 +68,8 @@ const vaultIndexInput = z.object({
 const getNoteInput = z.object({ path: z.string().max(1024).describe(tools.getNote.path) });
 
 /** Passages returned when the assistant names no number, and the most it may ask for. */
-export const DEFAULT_SEARCH_RESULTS = 8;
-export const MAX_SEARCH_RESULTS = 20;
+const DEFAULT_SEARCH_RESULTS = 8;
+const MAX_SEARCH_RESULTS = 20;
 
 const searchVaultInput = z.object({
   query: z.string().max(500).describe(tools.searchVault.query),
@@ -88,11 +88,9 @@ export function registerVaultTools(server: McpServer, input: { readonly userId: 
       withToolErrors(
         async () => {
           const ctx = await getContext();
-          const ended = await explainEndedAccess(ctx, userId);
-          if (ended !== null) return toolError(ended);
-          const shared = await loadSharedNotes(ctx.db, userId);
-          const blocked = await explainEmpty(ctx, userId, shared);
-          if (blocked !== null) return toolError(blocked);
+          const opened = await openSharedNotes(ctx, userId);
+          if (opened.kind === "blocked") return toolError(opened.reason);
+          const { shared } = opened;
           const latest = await findLatestRun(ctx.db, userId);
           const answer = renderVaultIndex(
             shared.notes,
@@ -113,11 +111,9 @@ export function registerVaultTools(server: McpServer, input: { readonly userId: 
         async () => {
           if (args.path.trim() === "") return toolError(copy.noteRequired);
           const ctx = await getContext();
-          const ended = await explainEndedAccess(ctx, userId);
-          if (ended !== null) return toolError(ended);
-          const shared = await loadSharedNotes(ctx.db, userId);
-          const blocked = await explainEmpty(ctx, userId, shared);
-          if (blocked !== null) return toolError(blocked);
+          const opened = await openSharedNotes(ctx, userId);
+          if (opened.kind === "blocked") return toolError(opened.reason);
+          const { shared } = opened;
           const note = resolveNotePath(args.path, shared.notes);
           if (note === null || ctx.storage === null) return toolError(formatMessage(copy.noteNotFound, { path: args.path }));
           const bytes = await createAccountNoteStorage(ctx.storage.storage, ctx.storage.keySecret, userId).readNote(note.path);
@@ -136,11 +132,9 @@ export function registerVaultTools(server: McpServer, input: { readonly userId: 
         async () => {
           if (args.query.trim() === "") return toolError(copy.queryRequired);
           const ctx = await getContext();
-          const ended = await explainEndedAccess(ctx, userId);
-          if (ended !== null) return toolError(ended);
-          const shared = await loadSharedNotes(ctx.db, userId);
-          const blocked = await explainEmpty(ctx, userId, shared);
-          if (blocked !== null) return toolError(blocked);
+          const opened = await openSharedNotes(ctx, userId);
+          if (opened.kind === "blocked") return toolError(opened.reason);
+          const { shared } = opened;
           const requested = args.folder === undefined ? null : normalizeFolder(args.folder);
           const folder = requested === null || requested === "" ? requested : resolveSearchFolder(requested, shared);
           if (requested !== null && folder === null) {
@@ -222,7 +216,8 @@ export interface SearchAnswerInput {
 
 /** The search answer: a header, notes on what the search could use, then the ranked passages between the markers. */
 export function renderSearchAnswer(input: SearchAnswerInput): string {
-  const scope = input.folder === null ? "" : formatMessage(copy.searchScope, { folder: input.folder });
+  // The folder is spelled as in the vault (resolveSearchFolder), so it is data and sits between the markers.
+  const scope = input.folder === null ? "" : formatMessage(copy.searchScope, { folder: wrapUntrusted(`${input.folder}/`) });
   const lines: string[] = [];
   if (input.hits.length === 0) {
     lines.push(formatMessage(copy.searchNoResults, { query: input.query, scope }));
@@ -262,6 +257,18 @@ async function describePlan(ctx: VaultReadContext, userId: string, skippedOverLi
       : formatMessage(copy.statusSearches, { used: searches.used, limit: searches.limit, resetsAt: formatMinute(searches.resetsAt) }),
     ...(skippedOverLimit > 0 ? [formatMessage(copy.statusOverLimit, { count: skippedOverLimit })] : []),
   ];
+}
+
+/** What a reading tool may read: the shared notes, or why it may read nothing (access ended, nothing shared yet). */
+export type SharedNotesGate = { readonly kind: "ready"; readonly shared: SharedNotes } | { readonly kind: "blocked"; readonly reason: string };
+
+/** The one gate every reading tool passes before it touches a note: ended access first, then an empty share. */
+async function openSharedNotes(ctx: VaultReadContext, userId: string): Promise<SharedNotesGate> {
+  const ended = await explainEndedAccess(ctx, userId);
+  if (ended !== null) return { kind: "blocked", reason: ended };
+  const shared = await loadSharedNotes(ctx.db, userId);
+  const blocked = await explainEmpty(ctx, userId, shared);
+  return blocked === null ? { kind: "ready", shared } : { kind: "blocked", reason: blocked };
 }
 
 /** Why there is nothing to read yet, or null when there is: no store, no source, no pick, first copy running. */

@@ -149,7 +149,7 @@ export async function removeAccountCopies(context: ModuleContext, userId: string
 }
 
 /** Adds object keys to the erasure queue; a key already queued stays as it is. */
-export async function queueObjectErasures(db: Queryable, input: { readonly keys: readonly string[]; readonly now: Date }): Promise<void> {
+async function queueObjectErasures(db: Queryable, input: { readonly keys: readonly string[]; readonly now: Date }): Promise<void> {
   for (let start = 0; start < input.keys.length; start += KEY_CHUNK) {
     const chunk = input.keys.slice(start, start + KEY_CHUNK);
     await db.execute(sql`

@@ -7,7 +7,7 @@ import { mcpAccessMessages } from "@softure-ai/mcp-access";
 import { expect } from "@softure-ai/testing/playwright";
 
 // A loopback address on the app itself: the browser lands on a 404 page, which is enough to read the code from the URL.
-export const CALLBACK_PATH = "/e2e-oauth-callback";
+const CALLBACK_PATH = "/e2e-oauth-callback";
 
 const ACCESS = mcpAccessMessages.en;
 

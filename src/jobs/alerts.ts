@@ -19,7 +19,7 @@ import { ADMIN_PATH } from "../panel-paths.ts";
 import type { SyncOutcome } from "../vault/sync/sync-jobs.ts";
 
 /** Failed syncs in a row for one account before the operator is alerted. */
-export const SYNC_FAILURES_BEFORE_ALERT = 3;
+const SYNC_FAILURES_BEFORE_ALERT = 3;
 
 /** The admin pages: the background work's health and the recent alerts. */
 export const ADMIN_JOBS_PATH = `${ADMIN_PATH}/jobs`;

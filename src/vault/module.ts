@@ -4,7 +4,7 @@
 import { defineModule, resolveMigrationsDir } from "@softure-ai/core";
 import { deleteVaultUserData, exportVaultUserData } from "./erase/vault-privacy.ts";
 
-export const VAULT_SCHEMA = "vault";
+const VAULT_SCHEMA = "vault";
 
 export const vault = defineModule({
   manifest: {

@@ -20,7 +20,7 @@ export interface PassageLimits {
   readonly maxPassages: number;
 }
 
-export const DEFAULT_PASSAGE_LIMITS: PassageLimits = { targetChars: 1_000, maxChars: 1_600, maxPassages: 200 };
+const DEFAULT_PASSAGE_LIMITS: PassageLimits = { targetChars: 1_000, maxChars: 1_600, maxPassages: 200 };
 
 const HEADING = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
 const FENCE = /^\s*(```|~~~)/;

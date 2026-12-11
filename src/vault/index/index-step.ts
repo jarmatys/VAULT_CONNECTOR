@@ -21,7 +21,7 @@ export interface IndexLimits {
   readonly retryAfterSeconds: number;
 }
 
-export const DEFAULT_INDEX_LIMITS: IndexLimits = { maxNotes: 20, maxMs: 20_000, retryAfterSeconds: 300 };
+const DEFAULT_INDEX_LIMITS: IndexLimits = { maxNotes: 20, maxMs: 20_000, retryAfterSeconds: 300 };
 
 /** The model id stored with a keyword-only index. */
 export const KEYWORD_ONLY_MODEL = "";

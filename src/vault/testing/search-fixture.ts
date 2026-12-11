@@ -80,6 +80,3 @@ const CROSS_LANGUAGE_QUERIES: readonly FixtureQuery[] = [
 export const SEARCH_FIXTURE_NOTES: readonly FixtureNote[] = [...ENGLISH_NOTES, ...GERMAN_NOTES, ...POLISH_NOTES];
 
 export const SEARCH_FIXTURE_QUERIES: readonly FixtureQuery[] = [...ENGLISH_QUERIES, ...GERMAN_QUERIES, ...POLISH_QUERIES, ...CROSS_LANGUAGE_QUERIES];
-
-/** The folders that hold the fixture's notes, for picking them all. */
-export const SEARCH_FIXTURE_FOLDERS: readonly string[] = [...new Set(SEARCH_FIXTURE_NOTES.map((note) => note.path.split("/")[0] ?? ""))];

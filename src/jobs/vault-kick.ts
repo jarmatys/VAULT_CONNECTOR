@@ -12,7 +12,7 @@ import { VAULT_INDEX_QUEUE } from "../vault/index/index-queues.ts";
 import { VAULT_SYNC_QUEUE } from "../vault/sync/sync-queues.ts";
 
 /** Below the Worker's thirty seconds of work after a response; a longer copy is finished by the minute's tick. */
-export const VAULT_KICK_BUDGET_MS = 20_000;
+const VAULT_KICK_BUDGET_MS = 20_000;
 /** The heartbeat row and lease owner of these runs, apart from the tick's. */
 export const VAULT_KICK_WORKER = "vault-kick";
 

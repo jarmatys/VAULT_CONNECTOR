@@ -13,13 +13,13 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The placeholders wrangler.jsonc holds for the values the public repository does not. */
-export const PLACEHOLDERS = { domain: "__APP_DOMAIN__", hyperdriveId: "__HYPERDRIVE_ID__" } as const;
+const PLACEHOLDERS = { domain: "__APP_DOMAIN__", hyperdriveId: "__HYPERDRIVE_ID__" } as const;
 
 /** The copy of wrangler.jsonc with the values filled in, next to it so its relative paths still resolve. */
-export const RENDERED_CONFIG = ".wrangler.deploy.jsonc";
+const RENDERED_CONFIG = ".wrangler.deploy.jsonc";
 
 /** The Worker version id a dry run reports, since nothing is uploaded. */
-export const DRY_RUN_VERSION_ID = "dry-run";
+const DRY_RUN_VERSION_ID = "dry-run";
 
 const HOST_PATTERN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
 const HYPERDRIVE_ID_PATTERN = /^[0-9a-f]{32}$/;

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
 /** How often the waiting overview is read again. */
-export const PANEL_REFRESH_MS = 3000;
+const PANEL_REFRESH_MS = 3000;
 
 export function PanelRefresher({ intervalMs = PANEL_REFRESH_MS }: { readonly intervalMs?: number }) {
   const router = useRouter();

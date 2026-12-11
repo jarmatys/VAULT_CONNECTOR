@@ -5,16 +5,16 @@ import type { FileStorage } from "@softure-ai/files";
 import { createLocalStorage, createS3Storage } from "@softure-ai/files/server";
 import { isHttpUrl, readNonEmpty } from "../../lib/env-values.ts";
 
-export const VAULT_S3_ENDPOINT_ENV = "VAULT_S3_ENDPOINT";
-export const VAULT_S3_BUCKET_ENV = "VAULT_S3_BUCKET";
-export const VAULT_S3_REGION_ENV = "VAULT_S3_REGION";
-export const VAULT_S3_ACCESS_KEY_ID_ENV = "VAULT_S3_ACCESS_KEY_ID";
-export const VAULT_S3_SECRET_ACCESS_KEY_ENV = "VAULT_S3_SECRET_ACCESS_KEY";
+const VAULT_S3_ENDPOINT_ENV = "VAULT_S3_ENDPOINT";
+const VAULT_S3_BUCKET_ENV = "VAULT_S3_BUCKET";
+const VAULT_S3_REGION_ENV = "VAULT_S3_REGION";
+const VAULT_S3_ACCESS_KEY_ID_ENV = "VAULT_S3_ACCESS_KEY_ID";
+const VAULT_S3_SECRET_ACCESS_KEY_ENV = "VAULT_S3_SECRET_ACCESS_KEY";
 export const VAULT_STORAGE_DIR_ENV = "VAULT_STORAGE_DIR";
 export const VAULT_STORAGE_KEY_SECRET_ENV = "VAULT_STORAGE_KEY_SECRET";
 
 /** The shortest key secret accepted: 32 characters (`openssl rand -hex 32` gives 64). */
-export const MIN_KEY_SECRET_LENGTH = 32;
+const MIN_KEY_SECRET_LENGTH = 32;
 
 const BUCKET = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
 

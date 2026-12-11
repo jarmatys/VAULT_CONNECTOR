@@ -15,7 +15,7 @@ import { EMBEDDING_DIMENSIONS } from "../../vault/index/embedding-settings.ts";
 import { runIndexStep } from "../../vault/index/index-step.ts";
 import { getNoteCaps } from "../../vault/limits/account-limits.ts";
 import { saveGithubSource } from "../../vault/sources/store.ts";
-import { createFakeSource, type FakeSource } from "../../vault/testing/fake-source.ts";
+import { createFakeSource, type FakeSource, toOpenedSource } from "../../vault/testing/fake-source.ts";
 import { createVaultSyncJobHandlers, enqueueVaultSync, VAULT_SYNC_QUEUE } from "../../vault/sync/sync-jobs.ts";
 import type { VaultReadContext } from "../vault-tools.ts";
 
@@ -58,7 +58,7 @@ export async function createVaultFixture(now: Date = new Date("2026-11-17T12:00:
   // The plan's caps from billing, as the worker reads them (src/jobs/handlers.ts).
   const handlers = createVaultSyncJobHandlers({
     storage: { storage, keySecret: KEY_SECRET },
-    openSource: (source) => sources.get(source.id) ?? null,
+    openSource: (source) => toOpenedSource(sources.get(source.id)),
     getCaps: getNoteCaps,
   });
 

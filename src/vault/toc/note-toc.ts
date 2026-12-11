@@ -13,7 +13,7 @@ export interface NoteToc {
 
 /** The limits of the table's columns: longer values are cut, never refused. */
 export const MAX_TITLE_LENGTH = 500;
-export const MAX_DESCRIPTION_LENGTH = 2000;
+const MAX_DESCRIPTION_LENGTH = 2000;
 const MAX_LIST_ITEMS = 50;
 const MAX_ITEM_LENGTH = 200;
 

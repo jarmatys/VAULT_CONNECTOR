@@ -5,14 +5,14 @@
 import { createEmbedder, openAiCompatibleEmbeddingModel, workersAiEmbeddingModel, type Embedder, type WorkersAiBinding } from "@softure-ai/llm";
 import { isHttpUrl, readNonEmpty } from "../../lib/env-values.ts";
 
-export const EMBEDDINGS_URL_ENV = "EMBEDDINGS_URL";
-export const EMBEDDINGS_MODEL_ENV = "EMBEDDINGS_MODEL";
-export const EMBEDDINGS_API_KEY_ENV = "EMBEDDINGS_API_KEY";
+const EMBEDDINGS_URL_ENV = "EMBEDDINGS_URL";
+const EMBEDDINGS_MODEL_ENV = "EMBEDDINGS_MODEL";
+const EMBEDDINGS_API_KEY_ENV = "EMBEDDINGS_API_KEY";
 
 /** The length of every stored vector (`vault.passages.embedding`); a model with another length fails its steps. */
 export const EMBEDDING_DIMENSIONS = 1024;
-export const WORKERS_AI_EMBEDDING_MODEL = "@cf/baai/bge-m3";
-export const DEFAULT_EMBEDDING_MODEL = "bge-m3";
+const WORKERS_AI_EMBEDDING_MODEL = "@cf/baai/bge-m3";
+const DEFAULT_EMBEDDING_MODEL = "bge-m3";
 
 export type EmbeddingSettings =
   | { readonly kind: "workers-ai"; readonly binding: WorkersAiBinding; readonly model: string }

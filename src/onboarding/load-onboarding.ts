@@ -47,7 +47,7 @@ export async function loadOnboarding(ctx: ModuleContext<Queryable>, input: LoadO
 }
 
 /** Whether a connected app (an OAuth grant) or an MCP token of the account has been used at least once. */
-export async function hasAssistantReachedServer(ctx: ModuleContext<Queryable>, userId: string): Promise<boolean> {
+async function hasAssistantReachedServer(ctx: ModuleContext<Queryable>, userId: string): Promise<boolean> {
   const [grants, tokens] = await Promise.all([listOAuthGrants(ctx, userId), listAccessTokens(ctx, userId)]);
   return grants.some((grant) => grant.lastUsedAt !== null) || tokens.some((token) => token.kind === "mcp" && token.lastUsedAt !== null);
 }

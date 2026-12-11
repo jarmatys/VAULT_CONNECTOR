@@ -14,6 +14,7 @@
 // the session when the account disconnects.
 import { err, ok, type Clock, type FetchFunction, type Result } from "@softure-ai/core";
 import type { Queryable } from "@softure-ai/db";
+import { createLinkErrorReader } from "../link-error.ts";
 import { openSecret, sealSecret } from "@softure-ai/connections/server";
 import { z } from "zod";
 import type { HeadlessSyncSourceSettings } from "../../settings.ts";
@@ -43,7 +44,7 @@ export type HeadlessSyncLinkErrorCode =
   /** The service refused the key: the encryption password was wrong. */
   | "vault.headless_key_refused";
 
-export const HEADLESS_SYNC_LINK_ERROR_CODES: readonly HeadlessSyncLinkErrorCode[] = [
+const HEADLESS_SYNC_LINK_ERROR_CODES: readonly HeadlessSyncLinkErrorCode[] = [
   "vault.headless_sign_in_invalid",
   "vault.headless_sign_in_refused",
   "vault.headless_mfa_required",
@@ -151,15 +152,15 @@ export async function connectHeadlessSyncVault(ctx: HeadlessSyncLinkContext, use
   return ok(saved);
 }
 
-/** The saved vault as a vault source, or null when its sealed session does not open or its host is not dialled. */
+/** The saved vault as a vault source; refused when its sealed session does not open or its host is not dialled. */
 export function openHeadlessSyncSource(
   ctx: { readonly settings: ConfiguredHeadlessSyncSettings; readonly socketFactory?: SyncSocketFactory; readonly timeoutMs?: number },
   source: StoredHeadlessSyncSource,
-): HeadlessSyncSource | null {
+): Result<HeadlessSyncSource, "vault.source_credentials_unreadable" | "vault.source_location_refused"> {
   const credentials = openHeadlessSyncCredentials(ctx.settings.keyring, source.userId, source.sealedCredentials);
-  if (credentials === null) return null;
-  if (!isAllowedSocketHost(source.host, isLoopbackAllowed(ctx))) return null;
-  return createAdapter(ctx, { vault: { id: source.vaultId, host: source.host, salt: source.salt, encryptionVersion: source.encryptionVersion }, ...credentials });
+  if (credentials === null) return err("vault.source_credentials_unreadable");
+  if (!isAllowedSocketHost(source.host, isLoopbackAllowed(ctx))) return err("vault.source_location_refused");
+  return ok(createAdapter(ctx, { vault: { id: source.vaultId, host: source.host, salt: source.salt, encryptionVersion: source.encryptionVersion }, ...credentials }));
 }
 
 /** Ends the saved session at the service, best effort; answers whether the service confirmed it. */
@@ -199,9 +200,7 @@ export function openPendingToken(ctx: { readonly settings: ConfiguredHeadlessSyn
 }
 
 /** One of the link's codes, or null for anything else in a URL (so a crafted link cannot put text on the screen). */
-export function readHeadlessSyncLinkError(value: unknown): HeadlessSyncLinkErrorCode | null {
-  return typeof value === "string" && (HEADLESS_SYNC_LINK_ERROR_CODES as readonly string[]).includes(value) ? (value as HeadlessSyncLinkErrorCode) : null;
-}
+export const readHeadlessSyncLinkError = createLinkErrorReader(HEADLESS_SYNC_LINK_ERROR_CODES);
 
 /** A standard vault's key from its managed password; an end-to-end vault's from the browser's hex. */
 async function readVaultKey(vault: RemoteVault, keyHex: string | null): Promise<Uint8Array | null> {

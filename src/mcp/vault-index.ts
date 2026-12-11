@@ -24,7 +24,7 @@ export interface ToolText {
 
 /** Lines of the body at most; longer answers are cut with a hint. */
 export const MAX_INDEX_LINES = 300;
-export const DEFAULT_MAX_RESULTS = 100;
+const DEFAULT_MAX_RESULTS = 100;
 /** Folders shown for a filter at most. */
 const MAX_MATCHING_FOLDERS = 30;
 

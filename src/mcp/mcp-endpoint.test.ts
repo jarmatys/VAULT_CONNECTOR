@@ -357,7 +357,7 @@ describe("searching the shared notes", () => {
     const { accessToken } = await connectAssistant(aliceId);
     const narrowed = await callTool(accessToken, "search_vault", { query: "notes", folder: "/Work/Clients/" });
     expect(narrowed.isError).toBe(false);
-    expect(narrowed.text).toContain('Search for "notes" (words and meaning in Work/Clients/)');
+    expect(narrowed.text).toContain(`Search for "notes" (words and meaning in ${UNTRUSTED_OPEN}\nWork/Clients/\n${UNTRUSTED_CLOSE})`);
     const listed = narrowed.text.split("\n").filter((line) => /^\d+\. /.test(line));
     expect(listed).toEqual([expect.stringMatching(/^1\. Work\/Clients\/Acme\.md /)]);
     const refused = await callTool(accessToken, "search_vault", { query: "diary", folder: "Personal" });
@@ -383,18 +383,18 @@ describe("searching the shared notes", () => {
     const { accessToken } = await connectAssistant(aliceId);
     const narrowed = await callTool(accessToken, "search_vault", { query: "notes", folder: "work/CLIENTS" });
     expect(narrowed.isError).toBe(false);
-    expect(narrowed.text).toContain('Search for "notes" (words and meaning in Work/Clients/)');
+    expect(narrowed.text).toContain(`Search for "notes" (words and meaning in ${UNTRUSTED_OPEN}\nWork/Clients/\n${UNTRUSTED_CLOSE})`);
     expect(narrowed.text.split("\n").filter((line) => /^\d+\. /.test(line))).toEqual([expect.stringMatching(/^1\. Work\/Clients\/Acme\.md /)]);
     // The pick spelled exactly, the folder under it not: still folded, not searched as a folder that holds nothing.
     const under = await callTool(accessToken, "search_vault", { query: "notes", folder: "Work/clients" });
-    expect(under.text).toContain('Search for "notes" (words and meaning in Work/Clients/)');
+    expect(under.text).toContain(`Search for "notes" (words and meaning in ${UNTRUSTED_OPEN}\nWork/Clients/\n${UNTRUSTED_CLOSE})`);
     expect(under.text.split("\n").filter((line) => /^\d+\. /.test(line))).toEqual([expect.stringMatching(/^1\. Work\/Clients\/Acme\.md /)]);
     const carolId = await fixture.createAccount("carol@example.com");
     await fixture.connect(carolId, CAROL_VAULT, ["\u017Bycie"]);
     const carol = (await connectAssistant(carolId)).accessToken;
     const unaccented = await callTool(carol, "search_vault", { query: "checkup", folder: "zycie", mode: "keyword" });
     expect(unaccented.isError).toBe(false);
-    expect(unaccented.text).toContain('Search for "checkup" (words only in \u017Bycie/): 1 passage, best first.');
+    expect(unaccented.text).toContain(`Search for "checkup" (words only in ${UNTRUSTED_OPEN}\n\u017Bycie/\n${UNTRUSTED_CLOSE}): 1 passage, best first.`);
     expect(unaccented.text).toContain("CAROL-HEALTH: checkup in March.");
   });
 

@@ -64,11 +64,6 @@ export async function createVaultCipher(key: Uint8Array, salt: string, version: 
   return version === 0 ? createLegacyCipher(key) : createSivCipher(key, salt, version);
 }
 
-/** The key hash alone, for checking a key against the service before anything is stored. */
-export async function computeKeyHash(key: Uint8Array, salt: string, version: EncryptionVersion): Promise<string> {
-  return (await createVaultCipher(key, salt, version)).keyHash;
-}
-
 async function createLegacyCipher(key: Uint8Array): Promise<VaultCipher> {
   const gcmKey = await subtle.importKey("raw", toBuffer(key), "AES-GCM", false, ["encrypt", "decrypt"]);
   return {

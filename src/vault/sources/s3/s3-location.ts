@@ -25,7 +25,7 @@ export interface S3LocationInput {
 export type S3LocationErrorCode = "vault.s3_endpoint_invalid" | "vault.s3_endpoint_private" | "vault.s3_region_invalid" | "vault.s3_bucket_invalid" | "vault.s3_prefix_invalid";
 
 /** Most S3-compatible stores take `auto` (R2) or ignore the region; AWS needs the bucket's own. */
-export const DEFAULT_S3_REGION = "auto";
+const DEFAULT_S3_REGION = "auto";
 
 const REGION = /^[a-z0-9][a-z0-9-]{0,31}$/;
 /** S3's rule, a little wider (some stores allow capitals and underscores). */

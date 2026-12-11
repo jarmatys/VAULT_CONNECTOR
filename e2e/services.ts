@@ -4,23 +4,23 @@ import { generateKeyPairSync } from "node:crypto";
 import { readMailOutbox } from "@softure-ai/mailing/testing";
 import { MAIL_OUTBOX } from "./support.ts";
 
-export const FAKE_SERVICES_PORT = Number(process.env.FAKE_SERVICES_PORT ?? 3199);
+const FAKE_SERVICES_PORT = Number(process.env.FAKE_SERVICES_PORT ?? 3199);
 export const FAKE_SERVICES_ORIGIN = `http://127.0.0.1:${String(FAKE_SERVICES_PORT)}`;
 
 /** Where a Worker posts its mail (it shares no disk with the test); the fake services append it to MAIL_OUTBOX. */
 export const MAIL_OUTBOX_URL = `${FAKE_SERVICES_ORIGIN}/outbox`;
 
 /** The GitHub client the app is configured with; the fake GitHub accepts only these. */
-export const GITHUB_CLIENT_ID = "e2e-github-client";
-export const GITHUB_CLIENT_SECRET = "e2e-github-secret-not-for-production";
+const GITHUB_CLIENT_ID = "e2e-github-client";
+const GITHUB_CLIENT_SECRET = "e2e-github-secret-not-for-production";
 
 /** The app under test's own origin, where the fake GitHub App sends the browser after an installation. */
 const APP_ORIGIN = `http://localhost:${String(Number(process.env.E2E_PORT ?? 3100))}`;
 
 /** The fake GitHub App of the vault source: its id, URL name and a key made for this run (never a real key). */
-export const GITHUB_APP_ID = "4242";
-export const GITHUB_APP_SLUG = "vault-e2e-app";
-export const GITHUB_APP_PRIVATE_KEY = readRunKey();
+const GITHUB_APP_ID = "4242";
+const GITHUB_APP_SLUG = "vault-e2e-app";
+const GITHUB_APP_PRIVATE_KEY = readRunKey();
 
 /**
  * One key per run: the runner makes it and keeps it in its environment, which the test workers and the servers it
@@ -67,9 +67,9 @@ export const S3_TEST_ENV: Readonly<Record<string, string>> = {
 };
 
 /** The app's note store (VC-12): a writable bucket of the fake services and its own key pair; test values only. */
-export const STORE_TEST_BUCKET = "e2e-note-store";
-export const STORE_TEST_ACCESS_KEY_ID = "AKIAE2EFICTIONAL0002";
-export const STORE_TEST_SECRET_ACCESS_KEY = "e2e-fictional-store-secret-not-for-production";
+const STORE_TEST_BUCKET = "e2e-note-store";
+const STORE_TEST_ACCESS_KEY_ID = "AKIAE2EFICTIONAL0002";
+const STORE_TEST_SECRET_ACCESS_KEY = "e2e-fictional-store-secret-not-for-production";
 
 /**
  * The app's side of the note store, on Node and on workerd alike: the sync copies the shared notes there and the index
@@ -85,8 +85,8 @@ export const STORAGE_TEST_ENV: Readonly<Record<string, string>> = {
 };
 
 /** The fake Dropbox (VC-21): the product's Dropbox app as the fake knows it, and the folder that holds the vault. */
-export const DROPBOX_TEST_APP_KEY = "e2edropboxapp";
-export const DROPBOX_TEST_APP_SECRET = "e2e-fictional-dropbox-secret";
+const DROPBOX_TEST_APP_KEY = "e2edropboxapp";
+const DROPBOX_TEST_APP_SECRET = "e2e-fictional-dropbox-secret";
 export const DROPBOX_TEST_FOLDER = "/Obsidian/Vault";
 
 /** The app's side of the Dropbox source: the app's key and secret, and the fake for Dropbox's hosts. */
@@ -109,7 +109,7 @@ export const HEADLESS_SYNC_TEST_ENV: Readonly<Record<string, string>> = {
 };
 
 /** The fake Stripe's webhook secret and a fictional test-mode key (VC-15); the fake accepts any `sk_test_` key. */
-export const STRIPE_TEST_WEBHOOK_SECRET = "whsec_e2e_fictional_not_for_production";
+const STRIPE_TEST_WEBHOOK_SECRET = "whsec_e2e_fictional_not_for_production";
 export const STRIPE_TEST_SECRET_KEY = "sk_test_e2e_fictional_not_for_production";
 
 /** The app's side of payment: Stripe's API at the fake, a test-mode key and the webhook secret the fake signs with. */

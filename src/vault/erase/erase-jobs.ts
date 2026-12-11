@@ -11,10 +11,10 @@ import { z } from "zod";
 import { createVaultStorage, readVaultStorageSettings } from "../storage/storage-settings.ts";
 import { ERASE_DELAY_SECONDS, VAULT_ERASE_QUEUE } from "./erase-queues.ts";
 
-export { VAULT_ERASE_QUEUE, VAULT_ERASE_QUEUES, VAULT_ERASE_SCHEDULES } from "./erase-queues.ts";
+export { VAULT_ERASE_QUEUE } from "./erase-queues.ts";
 
 /** Objects deleted per run. */
-export const ERASE_BATCH = 200;
+const ERASE_BATCH = 200;
 
 export interface VaultEraseDependencies {
   /** Null when no store is configured: the queued keys wait for one. */

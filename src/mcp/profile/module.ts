@@ -3,7 +3,7 @@
 import { defineModule, resolveMigrationsDir } from "@softure-ai/core";
 import { deleteConnectorUserData, exportConnectorUserData } from "./connector-privacy.ts";
 
-export const CONNECTOR_SCHEMA = "connector";
+const CONNECTOR_SCHEMA = "connector";
 
 export const connector = defineModule({
   manifest: {

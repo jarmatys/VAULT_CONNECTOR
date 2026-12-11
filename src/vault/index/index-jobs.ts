@@ -16,7 +16,7 @@ import { VAULT_INDEX_CHECK_QUEUE, VAULT_INDEX_QUEUE } from "./index-queues.ts";
 import { runIndexStep, KEYWORD_ONLY_MODEL, type IndexLimits } from "./index-step.ts";
 import { listAccountsToIndex } from "./index-store.ts";
 
-export { VAULT_INDEX_CHECK_QUEUE, VAULT_INDEX_QUEUE, VAULT_INDEX_QUEUES, VAULT_INDEX_SCHEDULES } from "./index-queues.ts";
+export { VAULT_INDEX_CHECK_QUEUE, VAULT_INDEX_QUEUE } from "./index-queues.ts";
 
 export interface VaultIndexDependencies {
   /** Null when the note store is not configured: there is nothing to index. */

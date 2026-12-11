@@ -8,14 +8,14 @@ import { z } from "zod";
 import { keepFirstSuccess } from "../listing.ts";
 import { toSourceFailure, type SourceChange, type SourceErrorCode, type SourceFile, type SourceResult, type VaultSource } from "../source.ts";
 
-export const GITHUB_API_URL = "https://api.github.com";
+const GITHUB_API_URL = "https://api.github.com";
 const API_VERSION = "2022-11-28";
 
 /** GitHub lists at most 300 files of a comparison; at the cap the list may be cut, so the caller resyncs. */
 export const COMPARE_FILE_CAP = 300;
 
 /** The largest note or attachment one call reads (GitHub's blob API serves up to 100 MB). */
-export const DEFAULT_MAX_FILE_BYTES = 25 * 1024 * 1024;
+const DEFAULT_MAX_FILE_BYTES = 25 * 1024 * 1024;
 
 export interface GithubRepositoryRef {
   /** `owner/name`. */

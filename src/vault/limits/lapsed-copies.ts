@@ -13,12 +13,12 @@ import { GRACE_DAYS, isPlanLimited } from "../../lib/plans.ts";
 import { readConfiguredKeySecret, removeAccountCopies, type ReadKeySecret } from "../erase/vault-privacy.ts";
 import { VAULT_PURGE_QUEUE } from "./lapsed-queues.ts";
 
-export { VAULT_PURGE_QUEUE, VAULT_PURGE_QUEUES, VAULT_PURGE_SCHEDULES } from "./lapsed-queues.ts";
+export { VAULT_PURGE_QUEUE } from "./lapsed-queues.ts";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
 /** Accounts purged per run; a full batch continues in another run. */
-export const PURGE_BATCH = 50;
+const PURGE_BATCH = 50;
 
 /**
  * Accounts whose access ended at least `GRACE_DAYS` ago and that still have copies (or planned copies), oldest end

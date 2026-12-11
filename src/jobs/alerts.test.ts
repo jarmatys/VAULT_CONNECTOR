@@ -12,7 +12,7 @@ import config from "../../softure.config.ts";
 import { saveSharedFolders } from "../vault/folders/shared-folders.ts";
 import { saveGithubSource } from "../vault/sources/store.ts";
 import { createVaultSyncJobHandlers, enqueueVaultSync, VAULT_SYNC_QUEUE } from "../vault/sync/sync-jobs.ts";
-import { createFakeSource, type FakeSource } from "../vault/testing/fake-source.ts";
+import { createFakeSource, type FakeSource, toOpenedSource } from "../vault/testing/fake-source.ts";
 import { createVaultTestDatabase, type TestDatabase } from "../vault/testing/test-database.ts";
 import { readOperatorAlertSettings } from "./alert-settings.ts";
 import { getSyncAlertKey, HEARTBEAT_LOG_LINE, OPERATOR_HEARTBEAT_QUEUE, operatorJobHandlers, recordSyncOutcome } from "./alerts.ts";
@@ -50,7 +50,7 @@ function jobsContext() {
 const handlers = () =>
   createVaultSyncJobHandlers({
     storage: { storage, keySecret: SECRET },
-    openSource: (source) => sources.get(source.id) ?? null,
+    openSource: (source) => toOpenedSource(sources.get(source.id)),
     onSyncOutcome: recordSyncOutcome,
   });
 
@@ -133,7 +133,7 @@ describe("operator alerts on failing syncs", () => {
   });
 
   it("counts a step that fails before reading the source, as on an instance without a store", async () => {
-    const unconfigured = createVaultSyncJobHandlers({ storage: null, openSource: () => null, onSyncOutcome: recordSyncOutcome });
+    const unconfigured = createVaultSyncJobHandlers({ storage: null, openSource: () => toOpenedSource(null), onSyncOutcome: recordSyncOutcome });
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       clock.advance(5 * 60_000);
       await enqueueVaultSync(jobsContext(), { userId: aliceId, trigger: "webhook" });

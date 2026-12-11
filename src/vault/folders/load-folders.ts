@@ -12,6 +12,8 @@ export type FolderPicker =
   | { readonly kind: "no_source" }
   /** This instance cannot read the source's kind (no GitHub App, no vault keyring for a bucket). */
   | { readonly kind: "unconfigured" }
+  /** The source's sealed secret does not open any more, or its location is refused now: connect it again. */
+  | { readonly kind: "reconnect"; readonly source: StoredSource }
   /** The source is marked disconnected, or answered that it is. */
   | { readonly kind: "disconnected"; readonly source: StoredSource }
   /** The source failed to list the vault (rate limit, outage, a vault too large to list). */
@@ -31,9 +33,9 @@ export async function loadFolderPicker(db: Queryable, openSource: SourceOpener, 
   const source = await findSource(db, userId);
   if (source === null) return { kind: "no_source" };
   if (source.status === "disconnected") return { kind: "disconnected", source };
-  const reader = openSource(source);
-  if (reader === null) return { kind: "unconfigured" };
-  const listing = await reader.listTree();
+  const opened = openSource(source);
+  if (!opened.ok) return opened.error === "vault.source_unsupported" ? { kind: "unconfigured" } : { kind: "reconnect", source };
+  const listing = await opened.value.listTree();
   if (!listing.ok) {
     return listing.error === "source.disconnected" ? { kind: "disconnected", source } : { kind: "failed", source, error: listing.error };
   }

@@ -21,7 +21,7 @@ export interface EndedAccess {
 }
 
 /** The end of the grace period of access that ended at `since`. */
-export function getRemovalDate(since: Date): Date {
+function getRemovalDate(since: Date): Date {
   return new Date(since.getTime() + GRACE_DAYS * DAY_MS);
 }
 

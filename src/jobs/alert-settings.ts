@@ -3,9 +3,9 @@
 // admin list (each delivery fails with `alerts.channel_unconfigured`).
 import { readNonEmpty } from "../lib/env-values.ts";
 
-export const ALERTS_MAIL_TO_ENV = "ALERTS_MAIL_TO";
-export const ALERTS_WEBHOOK_URL_ENV = "ALERTS_WEBHOOK_URL";
-export const ADMIN_EMAILS_ENV = "ADMIN_EMAILS";
+const ALERTS_MAIL_TO_ENV = "ALERTS_MAIL_TO";
+const ALERTS_WEBHOOK_URL_ENV = "ALERTS_WEBHOOK_URL";
+const ADMIN_EMAILS_ENV = "ADMIN_EMAILS";
 
 export interface OperatorAlertSettings {
   /** The operator's address for alert mail; undefined when unset. */

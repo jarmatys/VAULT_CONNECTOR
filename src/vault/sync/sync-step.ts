@@ -8,6 +8,7 @@ import type { FileStorage } from "@softure-ai/files";
 import { listSharedFolders } from "../folders/shared-folders.ts";
 import { NO_CAPS, type NoteCaps } from "../limits/account-limits.ts";
 import type { SourceErrorCode, VaultSource } from "../sources/source.ts";
+import type { SourceOpener, SourceOpenErrorCode } from "../sources/open-source.ts";
 import { findSource, recordSourceCheck, type StoredSource } from "../sources/store.ts";
 import { createAccountNoteStorage, type AccountNoteStorage } from "../storage/note-storage.ts";
 import { extractNoteToc } from "../toc/note-toc.ts";
@@ -48,15 +49,15 @@ export interface SyncLimits {
   readonly leaseMs: number;
 }
 
-export const DEFAULT_SYNC_LIMITS: SyncLimits = { maxFiles: 50, maxMs: 20_000, concurrency: 4, maxNoteBytes: MAX_NOTE_BYTES, leaseMs: 120_000 };
+const DEFAULT_SYNC_LIMITS: SyncLimits = { maxFiles: 50, maxMs: 20_000, concurrency: 4, maxNoteBytes: MAX_NOTE_BYTES, leaseMs: 120_000 };
 
 export interface SyncContext {
   readonly db: Queryable;
   readonly clock: Clock;
   readonly storage: FileStorage;
   readonly keySecret: string;
-  /** The account's source as the sync reads it; null when this instance cannot read that kind (no GitHub App, no keyring). */
-  readonly openSource: (source: StoredSource) => VaultSource | null;
+  /** The account's source as the sync reads it, or why it does not open (`open-source.ts`). */
+  readonly openSource: SourceOpener;
   /** Enqueues the account's next step. */
   readonly continueSync: (userId: string) => Promise<void>;
   readonly limits?: Partial<SyncLimits>;
@@ -96,10 +97,11 @@ export async function runSyncStep(ctx: SyncContext, input: { readonly userId: st
     return { kind: "busy" };
   }
   try {
-    const reader = ctx.openSource(source);
+    const opened = ctx.openSource(source);
+    const reader: SourceReader = opened.ok ? { kind: "open", source: opened.value } : { kind: "closed", error: opened.error };
     let run = await findOpenRun(ctx.db, input.userId);
     if (run === null) {
-      const planned = await planRun(ctx, { ...input, reader, syncedCursor: lease.syncedCursor, maxNoteBytes: limits.maxNoteBytes });
+      const planned = await planRun(ctx, { ...input, source, reader, syncedCursor: lease.syncedCursor, maxNoteBytes: limits.maxNoteBytes });
       if (planned.kind !== "run") {
         if (planned.result.kind === "failed") {
           await recordFailedPlan(ctx.db, { userId: input.userId, trigger: input.trigger, errorCode: planned.result.error, now: ctx.clock.now() });
@@ -108,17 +110,32 @@ export async function runSyncStep(ctx: SyncContext, input: { readonly userId: st
       }
       run = planned.run;
     }
-    return await stepRun(ctx, { userId: input.userId, run, reader, storage, limits });
+    return await stepRun(ctx, { userId: input.userId, source, run, reader, storage, limits });
   } finally {
     await releaseSyncLease(ctx.db, { userId: input.userId, until: leaseUntil });
   }
 }
 
+/**
+ * The source as one step reads it: open, or closed with the code a run that needs it ends with (why it did not open, or
+ * a removed source for a run that only removes copies).
+ */
+type SourceReader =
+  | { readonly kind: "open"; readonly source: VaultSource }
+  | { readonly kind: "closed"; readonly error: SourceOpenErrorCode | "vault.sync_source_removed" };
+
 type PlanOutcome = { readonly kind: "run"; readonly run: SyncRun } | { readonly kind: "done"; readonly result: SyncStepResult };
 
 async function planRun(
   ctx: SyncContext,
-  input: { readonly userId: string; readonly trigger: SyncTrigger; readonly reader: VaultSource | null; readonly syncedCursor: string | null; readonly maxNoteBytes: number },
+  input: {
+    readonly userId: string;
+    readonly trigger: SyncTrigger;
+    readonly source: StoredSource;
+    readonly reader: SourceReader;
+    readonly syncedCursor: string | null;
+    readonly maxNoteBytes: number;
+  },
 ): Promise<PlanOutcome> {
   const picks = (await listSharedFolders(ctx.db, input.userId)).map((folder) => folder.path);
   const copies = await listCopyVersions(ctx.db, input.userId);
@@ -128,15 +145,15 @@ async function planRun(
     const plan: SyncPlan = { copies: [], removals: [...copies.keys()], skippedTooLarge: 0, skippedNotNote: 0, skippedOverLimit: 0 };
     return isEmptyPlan(plan) ? done({ kind: "idle" }) : open(ctx, { ...input, targetCursor: null, plan });
   }
-  if (input.reader === null) return done({ kind: "failed", error: "vault.sync_source_unconfigured" });
-  const cursor = await input.reader.getCursor();
-  if (!cursor.ok) return done(await toSourceOutcome(ctx, input.userId, cursor));
+  if (input.reader.kind === "closed") return done({ kind: "failed", error: input.reader.error });
+  const cursor = await input.reader.source.getCursor();
+  if (!cursor.ok) return done(await toSourceOutcome(ctx, input.source, cursor));
   if (cursor.value === input.syncedCursor) {
     await clearSyncRequest(ctx.db, input.userId);
     return done({ kind: "idle" });
   }
-  const listing = await input.reader.listTree();
-  if (!listing.ok) return done(await toSourceOutcome(ctx, input.userId, listing));
+  const listing = await input.reader.source.listTree();
+  if (!listing.ok) return done(await toSourceOutcome(ctx, input.source, listing));
   // The request is covered from here: a request after this point gets a run of its own.
   await clearSyncRequest(ctx.db, input.userId);
   const caps = ctx.getCaps === undefined ? NO_CAPS : await ctx.getCaps(input.userId);
@@ -164,7 +181,15 @@ type ItemOutcome = { readonly kind: "done" } | { readonly kind: "stop"; readonly
 
 async function stepRun(
   ctx: SyncContext,
-  input: { readonly userId: string; readonly run: SyncRun; readonly reader: VaultSource | null; readonly storage: AccountNoteStorage; readonly limits: SyncLimits },
+  input: {
+    readonly userId: string;
+    /** The source the run reads; null for a run that only removes copies of a removed source. */
+    readonly source: StoredSource | null;
+    readonly run: SyncRun;
+    readonly reader: SourceReader;
+    readonly storage: AccountNoteStorage;
+    readonly limits: SyncLimits;
+  },
 ): Promise<SyncStepResult> {
   const { run, limits } = input;
   await countStep(ctx.db, run.id);
@@ -205,7 +230,15 @@ async function stepRun(
 
 async function handleItem(
   ctx: SyncContext,
-  input: { readonly userId: string; readonly run: SyncRun; readonly reader: VaultSource | null; readonly storage: AccountNoteStorage; readonly item: SyncItem; readonly limits: SyncLimits },
+  input: {
+    readonly userId: string;
+    readonly source: StoredSource | null;
+    readonly run: SyncRun;
+    readonly reader: SourceReader;
+    readonly storage: AccountNoteStorage;
+    readonly item: SyncItem;
+    readonly limits: SyncLimits;
+  },
 ): Promise<ItemOutcome> {
   const { item, run } = input;
   if (item.action === "remove") {
@@ -213,8 +246,9 @@ async function handleItem(
     await recordRemoved(ctx.db, { userId: input.userId, runId: run.id, path: item.path });
     return { kind: "done" };
   }
-  if (input.reader === null) return fail(ctx, run, "vault.sync_source_unconfigured");
-  const bytes = await input.reader.readFile({ path: item.path, version: item.version });
+  if (input.reader.kind === "closed") return fail(ctx, run, input.reader.error);
+  if (input.source === null) return fail(ctx, run, "vault.sync_source_removed");
+  const bytes = await input.reader.source.readFile({ path: item.path, version: item.version });
   if (!bytes.ok) {
     if (bytes.error === "source.not_found") {
       await dropItem(ctx.db, { runId: run.id, path: item.path, reason: "gone" });
@@ -224,7 +258,7 @@ async function handleItem(
       await dropItem(ctx.db, { runId: run.id, path: item.path, reason: "too_large" });
       return { kind: "done" };
     }
-    return { kind: "stop", result: await toRunSourceOutcome(ctx, input.userId, run, bytes) };
+    return { kind: "stop", result: await toRunSourceOutcome(ctx, input.source, run, bytes) };
   }
   if (bytes.value.byteLength > input.limits.maxNoteBytes) {
     await dropItem(ctx.db, { runId: run.id, path: item.path, reason: "too_large" });
@@ -259,7 +293,7 @@ async function removeOrphanedCopies(
     const plan: SyncPlan = { copies: [], removals: [...copies.keys()], skippedTooLarge: 0, skippedNotNote: 0, skippedOverLimit: 0 };
     run = await createRun(ctx.db, { userId: input.userId, trigger: input.trigger, targetCursor: null, plan, now: ctx.clock.now() });
   }
-  return stepRun(ctx, { userId: input.userId, run, reader: null, storage: input.storage, limits: input.limits });
+  return stepRun(ctx, { userId: input.userId, source: null, run, reader: { kind: "closed", error: "vault.sync_source_removed" }, storage: input.storage, limits: input.limits });
 }
 
 async function fail(ctx: SyncContext, run: SyncRun, errorCode: ErrorCode): Promise<ItemOutcome> {
@@ -270,20 +304,21 @@ async function fail(ctx: SyncContext, run: SyncRun, errorCode: ErrorCode): Promi
 type SourceFailureLike = { readonly ok: false; readonly error: SourceErrorCode; readonly retryAfterSeconds?: number | null };
 
 /** A source failure before a run exists: wait and retry, mark the source disconnected, or fail. */
-async function toSourceOutcome(ctx: SyncContext, userId: string, failure: SourceFailureLike): Promise<SyncStepResult> {
+async function toSourceOutcome(ctx: SyncContext, source: StoredSource, failure: SourceFailureLike): Promise<SyncStepResult> {
   if (failure.error === "source.rate_limited" || failure.error === "source.unavailable") {
     return { kind: "retry", error: failure.error, retryAfterSeconds: failure.retryAfterSeconds ?? DEFAULT_RETRY_SECONDS };
   }
   if (failure.error === "source.disconnected") {
-    await recordSourceCheck(ctx.db, { userId, now: ctx.clock.now(), outcome: { kind: "disconnected" } });
+    // Only the connection this step read: one the account connected meanwhile stays as it is.
+    await recordSourceCheck(ctx.db, { source, now: ctx.clock.now(), outcome: { kind: "disconnected" } });
     return { kind: "disconnected" };
   }
   return { kind: "failed", error: failure.error };
 }
 
 /** A source failure inside a run: a wait keeps the run open; anything else ends it. */
-async function toRunSourceOutcome(ctx: SyncContext, userId: string, run: SyncRun, failure: SourceFailureLike): Promise<SyncStepResult> {
-  const outcome = await toSourceOutcome(ctx, userId, failure);
+async function toRunSourceOutcome(ctx: SyncContext, source: StoredSource, run: SyncRun, failure: SourceFailureLike): Promise<SyncStepResult> {
+  const outcome = await toSourceOutcome(ctx, source, failure);
   if (outcome.kind === "retry") return outcome;
   await finishRun(ctx.db, { runId: run.id, now: ctx.clock.now(), outcome: { kind: "failed", errorCode: failure.error } });
   return outcome;

@@ -10,7 +10,7 @@ import { z } from "zod";
 import { enqueueVaultSync } from "./sync-jobs.ts";
 
 /** The source name the delivery ids are recorded under. */
-export const GITHUB_WEBHOOK_SOURCE = "github";
+const GITHUB_WEBHOOK_SOURCE = "github";
 /** The environment variable holding the GitHub App's webhook secret. */
 export const GITHUB_WEBHOOK_SECRET_ENV = "GH_WEBHOOK_SECRET";
 /** GitHub caps a payload at 25 MB; a push event of a vault is far smaller, so 5 MiB refuses only an abuse. */
