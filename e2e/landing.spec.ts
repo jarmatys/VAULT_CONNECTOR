@@ -61,3 +61,24 @@ test("the page is on the Notion theme: blue primary actions, warm graphite text,
   await expect(body).toHaveCSS("color", toComputedRgb(foreground.dark));
   await expect(action).toHaveCSS("background-color", toComputedRgb(primary.dark));
 });
+
+test("every page carries the security headers, and the landing page breaks none of its own policy", async ({ page }) => {
+  const violations: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("Content Security Policy")) violations.push(message.text());
+  });
+  const landing = await page.goto("/");
+  const headers = landing?.headers() ?? {};
+  expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+  expect(headers["content-security-policy"]).toContain("object-src 'none'");
+  expect(headers["x-frame-options"]).toBe("DENY");
+  expect(headers["x-content-type-options"]).toBe("nosniff");
+  expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+  expect(headers["strict-transport-security"]).toBe("max-age=63072000");
+  // The theme switch hydrates and works under the policy.
+  await page.getByRole("group", { name: themeCopy.legend }).getByText(themeCopy.dark, { exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  const login = await page.request.get("/login");
+  expect(login.headers()["x-frame-options"]).toBe("DENY");
+  expect(violations).toEqual([]);
+});

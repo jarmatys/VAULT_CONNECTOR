@@ -52,7 +52,7 @@
     "@softure-ai/observability": "^0.8.8",
     "@softure-ai/ops": "^0.2.6",
     "@softure-ai/privacy": "^0.3.0",
-    "@softure-ai/security": "^0.2.13",
+    "@softure-ai/security": "^0.2.15",
     "@softure-ai/seo": "^0.2.4",
     "@softure-ai/theme-notion": "^0.43.0",
     "@softure-ai/ui": "^0.3.11",

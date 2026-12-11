@@ -29,11 +29,14 @@
 
 - [x] Phase 1
 - [x] Phase 2
-- [ ] Phase 3
+- [x] Phase 3 — security 0.2.15 (softure/ai #1737, 28c2e82); global header rule first in next.config.ts;
+  `next.config.test.ts` (4 tests) and an e2e header check in `e2e/landing.spec.ts`; npm audit: 0
 - [ ] Phase 4
 
 ## Decisions (auto)
 
+- The consent page's own header rule (`buildOAuthConsentHeaders`) is dropped: the global policy is stricter
+  (`frame-ancestors 'none'`, `X-Frame-Options: DENY`) and a later rule would override its keys.
 - The folder name keeps its own marker pair in the search header (the same treatment as a missing note's path),
   rather than leaving the header without the folder.
 - Unused value exports lose `export`; exported types stay where they type an exported function's parameters.
