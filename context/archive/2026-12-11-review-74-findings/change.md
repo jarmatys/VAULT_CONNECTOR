@@ -1,12 +1,13 @@
 ---
 change_id: review-74-findings
 title: "Quality and security review #74: every finding fixed"
-status: implementing
+status: archived
 roadmap_item: null
 issue: 74
 branch: claude/project-thread-5bybyk
 created: 2026-12-11
 updated: 2026-12-11
+archived_at: 2026-12-11
 ---
 
 ## Intent

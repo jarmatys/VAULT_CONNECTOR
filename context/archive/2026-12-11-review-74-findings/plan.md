@@ -31,7 +31,10 @@
 - [x] Phase 2
 - [x] Phase 3 — security 0.2.15 (softure/ai #1737, 28c2e82); global header rule first in next.config.ts;
   `next.config.test.ts` (4 tests) and an e2e header check in `e2e/landing.spec.ts`; npm audit: 0
-- [ ] Phase 4
+- [x] Phase 4 — second pass on 0b80189: typecheck 0, lint 0, unit suite green, `npm audit` 0, gitleaks on the full
+  history clean in CI (one false positive found and settled), every CI job green (e2e on Node, Workers and compose,
+  header check included); knip leaves only type-only constants, entry files and a type package; routes delegate to
+  their packages; the new log lines carry only reason codes and sizes. One leftover export removed.
 
 ## Decisions (auto)
 
