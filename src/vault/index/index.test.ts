@@ -18,7 +18,7 @@ import { saveGithubSource } from "../sources/store.ts";
 import { createAccountNoteStorage } from "../storage/note-storage.ts";
 import { createVaultSyncJobHandlers, enqueueVaultSync, VAULT_SYNC_QUEUE } from "../sync/sync-jobs.ts";
 import { listNotes } from "../sync/sync-store.ts";
-import { createFakeSource, type FakeSource } from "../testing/fake-source.ts";
+import { createFakeSource, toOpenedSource, type FakeSource } from "../testing/fake-source.ts";
 import { createVaultTestDatabase } from "../testing/test-database.ts";
 import { EMBEDDING_DIMENSIONS } from "./embedding-settings.ts";
 import { createVaultIndexJobHandlers, VAULT_INDEX_CHECK_QUEUE, VAULT_INDEX_QUEUE } from "./index-jobs.ts";
@@ -69,7 +69,7 @@ async function connect(userId: string, files: Record<string, string>, picks: str
 
 async function sync(userId: string) {
   await enqueueVaultSync(jobsContext(), { userId, trigger: "webhook" });
-  const handlers = createVaultSyncJobHandlers({ storage: { storage, keySecret: SECRET }, openSource: (source) => sources.get(source.id) ?? null });
+  const handlers = createVaultSyncJobHandlers({ storage: { storage, keySecret: SECRET }, openSource: (source) => toOpenedSource(sources.get(source.id)) });
   return runDueJobs(jobsContext(), { handlers, queues: [VAULT_SYNC_QUEUE], random: () => 0 });
 }
 

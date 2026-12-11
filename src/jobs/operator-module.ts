@@ -2,7 +2,7 @@
 // syncs in a row per account. Apart from the `vault` schema, so lane B's vault migrations never collide with it.
 import { defineModule, resolveMigrationsDir } from "@softure-ai/core";
 
-export const OPERATOR_SCHEMA = "operator";
+const OPERATOR_SCHEMA = "operator";
 
 export const operator = defineModule({
   manifest: {

@@ -5,7 +5,7 @@ import { createHash, createHmac } from "node:crypto";
 import type { FileStorage } from "@softure-ai/files";
 
 /** The key layout's version: a later layout writes under another one and leaves these readable. */
-export const NOTE_KEY_VERSION = "v1";
+const NOTE_KEY_VERSION = "v1";
 
 /** The account's prefix: 32 hex characters (128 bits) of the HMAC, enough to never collide between accounts. */
 export function deriveAccountPrefix(keySecret: string, userId: string): string {

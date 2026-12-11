@@ -1,6 +1,7 @@
 // A vault source in memory for the sync tests: a map of paths to texts, a cursor that moves with every change, version
 // names derived from the content, call counters, and failures to inject (one call or every call).
-import { ok } from "@softure-ai/core";
+import { err, ok } from "@softure-ai/core";
+import type { OpenedSource } from "../sources/open-source.ts";
 import { createHash } from "node:crypto";
 import { toSourceFailure, type SourceErrorCode, type SourceFile, type SourceResult, type VaultSource } from "../sources/source.ts";
 
@@ -92,4 +93,9 @@ export function createFakeSource(files: Readonly<Record<string, string>> = {}): 
       return Promise.resolve(failure("listChangesSince") ?? ok({ kind: "full_resync" as const, cursor: cursor() }));
     },
   };
+}
+
+/** A test opener's answer: the source when there is one, else the instance's "not set up for this kind". */
+export function toOpenedSource(source: VaultSource | null | undefined): OpenedSource {
+  return source === null || source === undefined ? err("vault.source_unsupported") : ok(source);
 }

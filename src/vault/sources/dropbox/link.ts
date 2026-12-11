@@ -10,8 +10,10 @@
 // `revokeDropboxSource` revokes the grant when the account disconnects.
 import { err, ok, type Clock, type FetchFunction, type Result } from "@softure-ai/core";
 import type { Queryable } from "@softure-ai/db";
+import { createLinkErrorReader } from "../link-error.ts";
 import type { DropboxSourceSettings } from "../../settings.ts";
-import { consumeDropboxLinkState, createLinkState, saveDropboxSource, type StoredDropboxSource } from "../store.ts";
+import { consumeDropboxLinkState, createLinkState } from "../link-state-store.ts";
+import { saveDropboxSource, type StoredDropboxSource } from "../store.ts";
 import { buildUserAuthorizationUrl, createUserOAuthState, hashUserOAuthState } from "@softure-ai/connections/user-oauth";
 import { DROPBOX_SCOPES, exchangeDropboxCode, getDropboxOAuthProvider, refreshDropboxToken, revokeDropboxToken, type DropboxAppCredentials } from "./dropbox-api.ts";
 import { openDropboxRefreshToken, sealDropboxRefreshToken } from "./dropbox-credentials.ts";
@@ -20,8 +22,6 @@ import { createDropboxSource, type DropboxSource } from "./dropbox-source.ts";
 
 /** Where Dropbox sends the browser back; registered on the Dropbox app as its redirect URI. */
 export const DROPBOX_CALLBACK_PATH = "/panel/source/dropbox/callback";
-
-const LINK_STATE_TTL_MS = 10 * 60 * 1000;
 
 /** Why a link did not complete; the Dropbox screen names each. */
 export type DropboxLinkErrorCode =
@@ -37,7 +37,7 @@ export type DropboxLinkErrorCode =
   /** Dropbox did not answer, or answered something unreadable: try again. */
   | "vault.dropbox_unavailable";
 
-export const DROPBOX_LINK_ERROR_CODES: readonly DropboxLinkErrorCode[] = [
+const DROPBOX_LINK_ERROR_CODES: readonly DropboxLinkErrorCode[] = [
   "vault.dropbox_folder_invalid",
   "vault.dropbox_link_expired",
   "vault.dropbox_denied",
@@ -65,7 +65,7 @@ export async function startDropboxLink(ctx: DropboxLinkContext, userId: string, 
   if (!folder.ok) return folder;
   const secrets = await createUserOAuthState();
   const now = ctx.clock.now();
-  await createLinkState(ctx.db, { userId, stateHash: secrets.stateHash, codeVerifier: secrets.codeVerifier, now, expiresAt: new Date(now.getTime() + LINK_STATE_TTL_MS), dropboxFolder: folder.value });
+  await createLinkState(ctx.db, { userId, stateHash: secrets.stateHash, codeVerifier: secrets.codeVerifier, now, dropboxFolder: folder.value });
   const url = await buildUserAuthorizationUrl(getDropboxOAuthProvider(ctx.webOrigin), { clientId: ctx.settings.appKey }, { redirectUri: callbackUrl(ctx), state: secrets.state, codeVerifier: secrets.codeVerifier });
   return ok(url);
 }
@@ -108,12 +108,15 @@ export async function completeDropboxLink(ctx: DropboxLinkContext, userId: strin
   return ok(saved);
 }
 
-/** The saved folder as a vault source, or null when its sealed token does not open with this keyring for this account. */
-export function openDropboxSource(ctx: { readonly settings: ConfiguredDropboxSettings; readonly fetch?: FetchFunction }, source: StoredDropboxSource): DropboxSource | null {
+/** The saved folder as a vault source; refused when its sealed token does not open with this keyring for this account. */
+export function openDropboxSource(
+  ctx: { readonly settings: ConfiguredDropboxSettings; readonly fetch?: FetchFunction },
+  source: StoredDropboxSource,
+): Result<DropboxSource, "vault.source_credentials_unreadable"> {
   const refreshToken = openDropboxRefreshToken(ctx.settings.keyring, source.userId, source.sealedCredentials);
-  if (refreshToken === null) return null;
+  if (refreshToken === null) return err("vault.source_credentials_unreadable");
   const callOptions = ctx.fetch === undefined ? {} : { fetch: ctx.fetch };
-  return createDropboxSource({ folder: source.folder, getAccessToken: () => refreshDropboxToken(toApp(ctx.settings), refreshToken, callOptions), ...callOptions });
+  return ok(createDropboxSource({ folder: source.folder, getAccessToken: () => refreshDropboxToken(toApp(ctx.settings), refreshToken, callOptions), ...callOptions }));
 }
 
 /**
@@ -129,9 +132,7 @@ export async function revokeDropboxSource(ctx: { readonly settings: ConfiguredDr
 }
 
 /** One of the link's codes, or null for anything else in a URL (so a crafted link cannot put text on the screen). */
-export function readDropboxLinkError(value: unknown): DropboxLinkErrorCode | null {
-  return typeof value === "string" && (DROPBOX_LINK_ERROR_CODES as readonly string[]).includes(value) ? (value as DropboxLinkErrorCode) : null;
-}
+export const readDropboxLinkError = createLinkErrorReader(DROPBOX_LINK_ERROR_CODES);
 
 /** Both read scopes and nothing that writes. */
 function isReadOnlyGrant(scopes: readonly string[]): boolean {

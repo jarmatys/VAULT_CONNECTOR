@@ -7,7 +7,7 @@ import { createTestDatabase, type TestDatabase } from "@softure-ai/db/testing";
 
 export type { TestDatabase };
 
-export const VAULT_TEST_EXTENSIONS = { vector, pg_trgm };
+const VAULT_TEST_EXTENSIONS = { vector, pg_trgm };
 
 /** A migrated test database with the vault's extensions. */
 export function createVaultTestDatabase(modules: readonly AnySoftureModule[]): Promise<TestDatabase> {

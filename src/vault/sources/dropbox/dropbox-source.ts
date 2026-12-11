@@ -16,9 +16,9 @@ import {
 } from "./dropbox-api.ts";
 
 /** At most this many files under the folder (25 listing calls); a larger folder answers `source.too_large`. */
-export const DEFAULT_MAX_FILES = 50_000;
+const DEFAULT_MAX_FILES = 50_000;
 /** The largest note or attachment one call reads, as for git and S3. */
-export const DEFAULT_MAX_FILE_BYTES = 25 * 1024 * 1024;
+const DEFAULT_MAX_FILE_BYTES = 25 * 1024 * 1024;
 
 export interface DropboxSourceOptions {
   /** `/Obsidian/My vault`, or `""` for the root of the grant (`dropbox-folder.ts`). */

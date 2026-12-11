@@ -73,6 +73,18 @@ plan. Compose sets `PLAN_LIMITS=unlimited`, so a self-hosted instance has none o
 
 **Admins.** Put your email in `ADMIN_EMAILS` (after registering) to open `/admin/jobs` and `/admin/alerts`.
 
+**Buckets on your own network.** An account's own bucket source refuses private and local addresses (`localhost`,
+`10.x`, `192.168.x`, plain `http`), so a shared instance cannot be pointed at its own network. On an instance only you
+use, `VAULT_S3_ALLOW_PRIVATE_ENDPOINTS=1` lifts that for a bucket you run yourself (MinIO on the same machine, for
+example). Never set it on an instance other people sign in to: they could then make the server read addresses inside
+your network.
+
+**What the note store holds.** The copies of shared notes are stored as their plain text: the object keys are derived
+from `VAULT_STORAGE_KEY_SECRET`, so a listing of the bucket shows neither accounts nor note names, but each object's
+content is the note itself. The store publishes no port; protect the `storage-data` volume and its backups as you
+protect the vault. Bucket, Dropbox and sync credentials are stored sealed with `VAULT_SOURCE_KEYS`, and a sync vault's
+encryption password is never stored.
+
 ## The reverse proxy and client addresses
 
 Rate limits on sign-in, registration and other forms are kept per client address. The compose file reads it from the

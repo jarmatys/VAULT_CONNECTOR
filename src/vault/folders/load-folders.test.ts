@@ -11,6 +11,8 @@ import { saveGithubSource } from "../sources/store.ts";
 import { createFakeGithub, type FakeGithub } from "../testing/fake-github.ts";
 import { isIncludedByParent, loadFolderPicker } from "./load-folders.ts";
 import { saveSharedFolders } from "./shared-folders.ts";
+import { err } from "@softure-ai/core";
+import { toOpenedSource } from "../testing/fake-source.ts";
 
 const NOTES = { id: 501, fullName: "alice/notes", defaultBranch: "main" };
 const NOW = new Date("2026-11-17T12:00:00Z");
@@ -40,7 +42,7 @@ afterEach(async () => {
 });
 
 function load(ctx: { settings: FakeGithub["settings"]; fetch: FakeGithub["fetch"] } | null = { settings: github.settings, fetch: github.fetch }) {
-  return loadFolderPicker(database.db, (source) => (ctx === null || source.kind !== "github" ? null : createAccountGithubSource(ctx, source)), aliceId);
+  return loadFolderPicker(database.db, (source) => toOpenedSource(ctx === null || source.kind !== "github" ? null : createAccountGithubSource(ctx, source)), aliceId);
 }
 
 describe("the folder picker", () => {
@@ -79,6 +81,14 @@ describe("the folder picker", () => {
     github.app.failNext("unavailable");
     expect(await load()).toMatchObject({ kind: "failed", error: "source.unavailable" });
     expect(await load(null)).toEqual({ kind: "unconfigured" });
+  });
+
+  it("asks to reconnect, not to configure the instance, when a stored source does not open", async () => {
+    await saveGithubSource(database.db, { userId: aliceId, installationId, repository: NOTES, now: NOW });
+    const picker = await loadFolderPicker(database.db, () => err("vault.source_credentials_unreadable"), aliceId);
+    expect(picker).toMatchObject({ kind: "reconnect" });
+    expect(await loadFolderPicker(database.db, () => err("vault.source_location_refused"), aliceId)).toMatchObject({ kind: "reconnect" });
+    expect(await loadFolderPicker(database.db, () => err("vault.source_unsupported"), aliceId)).toEqual({ kind: "unconfigured" });
   });
 });
 

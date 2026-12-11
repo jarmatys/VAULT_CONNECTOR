@@ -4,6 +4,7 @@
 // product only reads. It closes itself after a short idle time, since an adapter lives for one sync step and has no
 // close call of its own. The token never reaches a log or an error.
 import { ok } from "@softure-ai/core";
+import { createLogger } from "@softure-ai/observability";
 import { z } from "zod";
 import { toSourceFailure, type SourceResult } from "../source.ts";
 import type { EncryptionVersion } from "./sync-crypto.ts";
@@ -19,7 +20,7 @@ export interface SyncSocketLike {
 export type SyncSocketFactory = (url: string) => SyncSocketLike;
 
 /** The platform's WebSocket (Node 22 and Workers both have the standard constructor). */
-export const platformSocketFactory: SyncSocketFactory = (url) => new WebSocket(url);
+const platformSocketFactory: SyncSocketFactory = (url) => new WebSocket(url);
 
 /** One record as the service pushes it; `path` and `hash` still encrypted. */
 export interface SyncPush {
@@ -58,7 +59,7 @@ export interface SyncSessionInput {
 }
 
 /** The name this client gives itself in the vault's version history. */
-export const SYNC_DEVICE_NAME = "VaultConnector (read-only)";
+const SYNC_DEVICE_NAME = "VaultConnector (read-only)";
 
 const pushMessage = z.object({
   op: z.literal("push"),
@@ -69,6 +70,10 @@ const pushMessage = z.object({
   size: z.number().int().nonnegative().optional(),
 });
 const pullHeader = z.object({ size: z.number().int().nonnegative(), pieces: z.number().int().nonnegative().max(10_000), deleted: z.boolean().optional() }).loose();
+
+// A frame the session cannot read is skipped, never fatal, and logged by what it was: never its content, which can
+// carry the vault's encrypted names.
+const logger = createLogger("vaultconnector.sources.headless-sync");
 
 type Incoming = { readonly kind: "json"; readonly value: Record<string, unknown> } | { readonly kind: "binary"; readonly bytes: Uint8Array };
 
@@ -110,6 +115,7 @@ export async function openSyncSession(input: SyncSessionInput): Promise<SourceRe
       try {
         value = JSON.parse(data);
       } catch {
+        logger.warn("the sync service sent a text frame that is not JSON", { frame: "text", bytes: data.length });
         return;
       }
       if (typeof value === "object" && value !== null && (value as { op?: unknown }).op !== "pong") deliver({ kind: "json", value: value as Record<string, unknown> });
@@ -204,7 +210,10 @@ export async function openSyncSession(input: SyncSessionInput): Promise<SourceRe
       break;
     }
     const push = pushMessage.safeParse(item.value);
-    if (!push.success) continue;
+    if (!push.success) {
+      logger.warn("the sync service sent a record the session cannot read", { frame: "push" });
+      continue;
+    }
     pushes.push({ uid: push.data.uid, path: push.data.path, folder: push.data.folder ?? false, deleted: push.data.deleted ?? false, size: push.data.size ?? 0 });
   }
 

@@ -18,7 +18,7 @@ import { ERASE_DELAY_SECONDS } from "../erase/erase-queues.ts";
 import { saveSharedFolders } from "../folders/shared-folders.ts";
 import { runIndexStep } from "../index/index-step.ts";
 import { saveGithubSource } from "../sources/store.ts";
-import { createFakeSource } from "../testing/fake-source.ts";
+import { createFakeSource, toOpenedSource } from "../testing/fake-source.ts";
 import { createVaultTestDatabase } from "../testing/test-database.ts";
 import { createVaultSyncJobHandlers, enqueueVaultSync, VAULT_SYNC_CHECK_QUEUE, VAULT_SYNC_QUEUE } from "../sync/sync-jobs.ts";
 import { listNotes } from "../sync/sync-store.ts";
@@ -58,7 +58,7 @@ afterEach(async () => {
 const source = createFakeSource({ "Work/A.md": "# A\n\nalpha", "Work/B.md": "# B\n\nbeta", "Work/C.md": "# C\n\ngamma" });
 
 const syncHandlers = () =>
-  createVaultSyncJobHandlers({ storage: { storage, keySecret: SECRET }, openSource: (stored) => (stored.id === sourceId ? source : null), getCaps: getNoteCaps });
+  createVaultSyncJobHandlers({ storage: { storage, keySecret: SECRET }, openSource: (stored) => toOpenedSource(stored.id === sourceId ? source : null), getCaps: getNoteCaps });
 
 async function sync(): Promise<void> {
   clock.advance(60_000);

@@ -33,19 +33,6 @@ export type S3ConnectErrorCode =
   /** The endpoint answered, but not as S3 does (often a region the bucket is not in). */
   | "vault.s3_unexpected";
 
-export const S3_CONNECT_ERROR_CODES: readonly S3ConnectErrorCode[] = [
-  "vault.s3_endpoint_invalid",
-  "vault.s3_endpoint_private",
-  "vault.s3_region_invalid",
-  "vault.s3_bucket_invalid",
-  "vault.s3_prefix_invalid",
-  "vault.s3_unconfigured",
-  "vault.s3_keys_invalid",
-  "vault.s3_keys_refused",
-  "vault.s3_bucket_not_found",
-  "vault.s3_unavailable",
-  "vault.s3_unexpected",
-];
 
 export interface S3ConnectContext {
   readonly db: Queryable;
@@ -89,10 +76,6 @@ export async function connectS3Source(ctx: S3ConnectContext, userId: string, inp
   return ok(saved);
 }
 
-/** One of the connect codes, or null for anything else in a URL (so a crafted link cannot put text on the screen). */
-export function readS3ConnectError(value: unknown): S3ConnectErrorCode | null {
-  return typeof value === "string" && (S3_CONNECT_ERROR_CODES as readonly string[]).includes(value) ? (value as S3ConnectErrorCode) : null;
-}
 
 function toConnectError(error: SourceErrorCode): S3ConnectErrorCode {
   switch (error) {

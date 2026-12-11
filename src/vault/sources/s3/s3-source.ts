@@ -12,9 +12,9 @@ import { parseListObjectsPage } from "./s3-listing.ts";
 import type { S3Location } from "./s3-location.ts";
 
 /** At most this many objects under the prefix (50 listing calls); a larger bucket answers `source.too_large`. */
-export const DEFAULT_MAX_OBJECTS = 50_000;
+const DEFAULT_MAX_OBJECTS = 50_000;
 /** The largest note or attachment one call reads, as for git. */
-export const DEFAULT_MAX_FILE_BYTES = 25 * 1024 * 1024;
+const DEFAULT_MAX_FILE_BYTES = 25 * 1024 * 1024;
 /** One ListObjectsV2 page holds at most 1 000 keys. */
 const PAGE_SIZE = 1000;
 /** A listing page is XML of at most ~1 000 entries; 4 MB is ample. */

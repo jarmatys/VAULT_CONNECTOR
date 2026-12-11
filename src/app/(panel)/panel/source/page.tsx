@@ -35,7 +35,7 @@ export default async function SourcePage({ searchParams }: SourcePageProps) {
   const ctx = await getGithubLinkContext();
   const stored = await findSource(ctx?.db ?? (await getRequestDatabase()), user.id);
   const source =
-    stored?.kind === "github" && ctx !== null && isSourceCheckDue(stored, ctx.clock.now()) ? await checkGithubSource(ctx, user.id, stored) : stored;
+    stored?.kind === "github" && ctx !== null && isSourceCheckDue(stored, ctx.clock.now()) ? await checkGithubSource(ctx, stored) : stored;
   const configuredKinds: Readonly<Record<StoredSource["kind"], boolean>> = {
     github: ctx !== null,
     s3: isS3Configured,

@@ -1,6 +1,5 @@
-// The account's source and the link flow's one-time states in the `vault` schema. Every read and write names the
-// account (`user_id`), so one account never reaches another's row; the states are found by the sha256 of the value
-// that travelled through GitHub or Dropbox, never by the value itself. A source is a git repository, an S3-compatible
+// The account's source in the `vault` schema (the link flow's one-time states: `link-state-store.ts`). Every read and
+// write names the account (`user_id`), so one account never reaches another's row. A source is a git repository, an S3-compatible
 // bucket, a Dropbox folder or a remote vault of the account's sync subscription; an S3 key pair, a Dropbox refresh token
 // and a sync session token with its vault key are stored only sealed, and only the adapter that reads the source opens
 // them. A sync vault's encryption password is never stored.
@@ -172,7 +171,7 @@ type KindValues<K extends SourceKind> = Readonly<Record<(typeof KIND_COLUMNS)[K]
 async function replaceSource<K extends SourceKind>(
   db: Queryable,
   input: { readonly userId: string; readonly kind: K; readonly values: KindValues<K>; readonly samePlace: SQL; readonly now: Date },
-): Promise<StoredSource> {
+): Promise<Extract<StoredSource, { kind: K }>> {
   const now = input.now.toISOString();
   const ownColumns: readonly string[] = KIND_COLUMNS[input.kind];
   const values: Readonly<Record<string, string | number>> = input.values;
@@ -196,7 +195,7 @@ async function replaceSource<K extends SourceKind>(
       RETURNING ${SOURCE_COLUMNS}`);
     const row = result.rows[0];
     if (row === undefined) throw new Error(`Saving the account's ${input.kind} source returned no row`);
-    return toSource(row);
+    return expectKind(toSource(row), input.kind);
   });
 }
 
@@ -217,7 +216,7 @@ export async function saveGithubSource(
     samePlace: sql`github_repository_id = ${input.repository.id}`,
     now: input.now,
   });
-  return saved as StoredGithubSource;
+  return saved;
 }
 
 /** Connects (or reconnects, with new keys) the account to an S3 location; picks stay for the same location. */
@@ -233,7 +232,7 @@ export async function saveS3Source(
     samePlace: sql`s3_endpoint = ${endpoint} AND s3_bucket = ${bucket} AND s3_prefix = ${prefix}`,
     now: input.now,
   });
-  return saved as StoredS3Source;
+  return saved;
 }
 
 /**
@@ -251,7 +250,7 @@ export async function saveDropboxSource(
     samePlace: sql`dropbox_account_id = ${input.accountId} AND lower(dropbox_folder) = lower(${input.folder})`,
     now: input.now,
   });
-  return saved as StoredDropboxSource;
+  return saved;
 }
 
 /**
@@ -278,28 +277,36 @@ export async function saveHeadlessSyncSource(
     samePlace: sql`headless_vault_id = ${vault.id}`,
     now: input.now,
   });
-  return saved as StoredHeadlessSyncSource;
+  return saved;
 }
 
 /**
- * Records a check of the account's source: still connected (with the repository's current name and branch), or
- * disconnected (the first time keeps its moment). Answers the row as it is now, or null when the account has none.
+ * Records a check of `source`, the row as the check read it: still connected (a GitHub source, with the repository's
+ * current name and branch), or disconnected (the first time keeps its moment). Only that connection is touched: the
+ * update names its kind and the moment it was connected, so a check that ends after the account replaced or reconnected
+ * its source leaves the new one alone. Answers the row as it is now, or null when the checked connection is gone.
  */
 export async function recordSourceCheck(
   db: Queryable,
-  input: { readonly userId: string; readonly now: Date; readonly outcome: { readonly kind: "connected"; readonly repository: GithubRepositoryRecord } | { readonly kind: "disconnected" } },
+  input: {
+    readonly source: StoredSource;
+    readonly now: Date;
+    readonly outcome: { readonly kind: "connected"; readonly repository: GithubRepositoryRecord } | { readonly kind: "disconnected" };
+  },
 ): Promise<StoredSource | null> {
   const now = input.now.toISOString();
+  const { source } = input;
+  const sameConnection = sql`user_id = ${source.userId} AND kind = ${source.kind} AND connected_at = ${source.connectedAt.toISOString()}`;
   const result =
     input.outcome.kind === "connected"
       ? await db.execute<SourceRow>(sql`
           UPDATE vault.sources SET status = 'connected', disconnected_at = NULL, checked_at = ${now},
             repository_full_name = ${input.outcome.repository.fullName}, default_branch = ${input.outcome.repository.defaultBranch}
-          WHERE user_id = ${input.userId} AND kind = 'github' AND github_repository_id = ${input.outcome.repository.id}
+          WHERE ${sameConnection} AND kind = 'github' AND github_repository_id = ${input.outcome.repository.id}
           RETURNING ${SOURCE_COLUMNS}`)
       : await db.execute<SourceRow>(sql`
           UPDATE vault.sources SET status = 'disconnected', checked_at = ${now}, disconnected_at = COALESCE(disconnected_at, ${now})
-          WHERE user_id = ${input.userId}
+          WHERE ${sameConnection}
           RETURNING ${SOURCE_COLUMNS}`);
   const row = result.rows[0];
   return row === undefined ? null : toSource(row);
@@ -310,73 +317,10 @@ export async function deleteSource(db: Queryable, userId: string): Promise<void>
   await db.execute(sql`DELETE FROM vault.sources WHERE user_id = ${userId}`);
 }
 
-/**
- * Starts a link: the account's expired states go, the new one is stored by its hash. A Dropbox link carries the folder
- * the account named; a GitHub link carries none.
- */
-export async function createLinkState(
-  db: Queryable,
-  input: {
-    readonly userId: string;
-    readonly stateHash: string;
-    readonly codeVerifier: string;
-    readonly now: Date;
-    readonly expiresAt: Date;
-    readonly dropboxFolder?: string;
-  },
-): Promise<void> {
-  const kind = input.dropboxFolder === undefined ? "github" : "dropbox";
-  await db.execute(sql`DELETE FROM vault.source_link_states WHERE user_id = ${input.userId} AND expires_at <= ${input.now.toISOString()}`);
-  await db.execute(sql`
-    INSERT INTO vault.source_link_states (state_hash, user_id, code_verifier, created_at, expires_at, kind, dropbox_folder)
-    VALUES (${input.stateHash}, ${input.userId}, ${input.codeVerifier}, ${input.now.toISOString()}, ${input.expiresAt.toISOString()},
-      ${kind}, ${input.dropboxFolder ?? null})`);
-}
-
-/**
- * The setup step: records the installation id on the account's live state that has none yet and answers the state's
- * PKCE verifier; null when no such state exists (another account's, expired, already set up, consumed).
- */
-export async function attachInstallationToLinkState(
-  db: Queryable,
-  input: { readonly userId: string; readonly stateHash: string; readonly installationId: number; readonly now: Date },
-): Promise<string | null> {
-  const result = await db.execute<{ code_verifier: string }>(sql`
-    UPDATE vault.source_link_states SET github_installation_id = ${input.installationId}
-    WHERE state_hash = ${input.stateHash} AND user_id = ${input.userId} AND expires_at > ${input.now.toISOString()}
-      AND kind = 'github' AND github_installation_id IS NULL
-    RETURNING code_verifier`);
-  return result.rows[0]?.code_verifier ?? null;
-}
-
-/** The callback step: deletes the account's live, set-up state and answers what it carried; null when there is none. */
-export async function consumeLinkState(
-  db: Queryable,
-  input: { readonly userId: string; readonly stateHash: string; readonly now: Date },
-): Promise<{ readonly installationId: number; readonly codeVerifier: string } | null> {
-  const result = await db.execute<{ github_installation_id: string | number | null; code_verifier: string; expires_at: string | Date }>(sql`
-    DELETE FROM vault.source_link_states
-    WHERE state_hash = ${input.stateHash} AND user_id = ${input.userId} AND kind = 'github'
-    RETURNING github_installation_id, code_verifier, expires_at`);
-  const row = result.rows[0];
-  if (row === undefined || row.github_installation_id === null) return null;
-  if (toDate(row.expires_at).getTime() <= input.now.getTime()) return null;
-  return { installationId: Number(row.github_installation_id), codeVerifier: row.code_verifier };
-}
-
-/** The Dropbox callback step: deletes the account's live Dropbox state and answers what it carried; null when there is none. */
-export async function consumeDropboxLinkState(
-  db: Queryable,
-  input: { readonly userId: string; readonly stateHash: string; readonly now: Date },
-): Promise<{ readonly folder: string; readonly codeVerifier: string } | null> {
-  const result = await db.execute<{ dropbox_folder: string | null; code_verifier: string; expires_at: string | Date }>(sql`
-    DELETE FROM vault.source_link_states
-    WHERE state_hash = ${input.stateHash} AND user_id = ${input.userId} AND kind = 'dropbox'
-    RETURNING dropbox_folder, code_verifier, expires_at`);
-  const row = result.rows[0];
-  if (row === undefined || row.dropbox_folder === null) return null;
-  if (toDate(row.expires_at).getTime() <= input.now.getTime()) return null;
-  return { folder: row.dropbox_folder, codeVerifier: row.code_verifier };
+/** The saved row as the kind it was saved as; a row read back as another kind is a bug (the columns and the check disagree). */
+function expectKind<K extends SourceKind>(source: StoredSource, kind: K): Extract<StoredSource, { kind: K }> {
+  if (source.kind !== kind) throw new Error(`Saving a ${kind} source read back a ${source.kind} source`);
+  return source as Extract<StoredSource, { kind: K }>;
 }
 
 function toSource(row: SourceRow): StoredSource {

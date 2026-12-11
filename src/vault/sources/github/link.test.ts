@@ -3,13 +3,15 @@
 // and that notice a removed installation later.
 import { auth } from "@softure-ai/auth";
 import { createTestAccount } from "@softure-ai/auth/testing";
+import { generateConnectionsKey } from "@softure-ai/connections/server";
 import { createTestClock, type TestClock } from "@softure-ai/core";
 import type { TestDatabase } from "@softure-ai/db/testing";
 import { createVaultTestDatabase } from "../../testing/test-database.ts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { vault } from "../../module.ts";
 import { createFakeGithub, createGithubPerson, type FakeGithub } from "../../testing/fake-github.ts";
-import { findSource } from "../store.ts";
+import { readSourceKeyring, sealS3Credentials } from "../s3/s3-credentials.ts";
+import { findSource, saveS3Source } from "../store.ts";
 import {
   checkGithubSource,
   completeGithubLink,
@@ -166,7 +168,7 @@ describe("checking a saved link", () => {
     if (!linked.ok) throw new Error(linked.error);
     clock.advance(60_000);
 
-    const checked = await checkGithubSource(ctx, aliceId, linked.value);
+    const checked = await checkGithubSource(ctx, linked.value);
     expect(checked).toMatchObject({ status: "connected", disconnectedAt: null });
     expect(checked.checkedAt).toEqual(clock.now());
   });
@@ -176,7 +178,7 @@ describe("checking a saved link", () => {
     if (!linked.ok) throw new Error(linked.error);
     github.app.uninstall(linked.value.installationId);
 
-    expect(await checkGithubSource(ctx, aliceId, linked.value)).toMatchObject({ status: "disconnected", disconnectedAt: clock.now() });
+    expect(await checkGithubSource(ctx, linked.value)).toMatchObject({ status: "disconnected", disconnectedAt: clock.now() });
   });
 
   it("marks the source disconnected when the repository leaves the installation", async () => {
@@ -184,7 +186,38 @@ describe("checking a saved link", () => {
     if (!linked.ok) throw new Error(linked.error);
     github.app.setRepositories(linked.value.installationId, [{ id: 777, fullName: "alice/elsewhere" }]);
 
-    expect(await checkGithubSource(ctx, aliceId, linked.value)).toMatchObject({ status: "disconnected" });
+    expect(await checkGithubSource(ctx, linked.value)).toMatchObject({ status: "disconnected" });
+  });
+
+  it("leaves a source that replaced the checked one connected when the check finds the old one gone", async () => {
+    const linked = await linkAs(aliceId, ALICE);
+    if (!linked.ok) throw new Error(linked.error);
+    github.app.uninstall(linked.value.installationId);
+    // The account connects a bucket while the check of the GitHub source is still talking to GitHub.
+    clock.advance(1_000);
+    const keyring = readSourceKeyring({ VAULT_SOURCE_KEYS: generateConnectionsKey("test") });
+    if (keyring === null) throw new Error("no keyring");
+    const bucket = await saveS3Source(database.db, {
+      userId: aliceId,
+      location: { endpoint: "https://s3.example.com/", region: "auto", bucket: "notes", prefix: "" },
+      sealedCredentials: sealS3Credentials(keyring, aliceId, { accessKeyId: "AKIAFICTIONAL", secretAccessKey: "fictional-secret" }),
+      now: clock.now(),
+    });
+
+    expect(await checkGithubSource(ctx, linked.value)).toEqual(linked.value);
+    expect(await findSource(database.db, aliceId)).toEqual(bucket);
+  });
+
+  it("leaves a reconnected repository connected when a check of the earlier connection finds it gone", async () => {
+    const first = await linkAs(aliceId, ALICE);
+    if (!first.ok) throw new Error(first.error);
+    clock.advance(1_000);
+    const second = await linkAs(aliceId, ALICE);
+    if (!second.ok) throw new Error(second.error);
+    github.app.uninstall(first.value.installationId);
+
+    await checkGithubSource(ctx, first.value);
+    expect(await findSource(database.db, aliceId)).toMatchObject({ status: "connected", connectedAt: second.value.connectedAt });
   });
 
   it("keeps the stored status while GitHub is unavailable", async () => {
@@ -192,7 +225,7 @@ describe("checking a saved link", () => {
     if (!linked.ok) throw new Error(linked.error);
     github.app.failNext("unavailable");
 
-    expect(await checkGithubSource(ctx, aliceId, linked.value)).toEqual(linked.value);
+    expect(await checkGithubSource(ctx, linked.value)).toEqual(linked.value);
   });
 
   it("is due once a minute, so reloading the screen does not spend the App's rate limit", async () => {

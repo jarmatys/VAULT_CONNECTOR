@@ -9,7 +9,7 @@ import { isEncryptionVersion, SUPPORTED_ENCRYPTION_VERSION, type EncryptionVersi
 
 export const SYNC_API_ORIGIN = "https://api.obsidian.md";
 /** The service's own domain; a vault's socket host must be one of its subdomains. */
-export const SYNC_SERVICE_DOMAIN = "obsidian.md";
+const SYNC_SERVICE_DOMAIN = "obsidian.md";
 /** The origin the service's sign-in expects; its own clients send it. */
 const SIGN_IN_ORIGIN = "https://obsidian.md";
 

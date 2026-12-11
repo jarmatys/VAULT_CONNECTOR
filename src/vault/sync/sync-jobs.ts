@@ -11,22 +11,21 @@ import { enqueueJob } from "@softure-ai/jobs/server";
 import type { Clock } from "@softure-ai/core";
 import { z } from "zod";
 import { getRequestSourceOpener } from "../sources/request-opener.ts";
-import type { VaultSource } from "../sources/source.ts";
+import type { SourceOpener } from "../sources/open-source.ts";
 import { enqueueVaultIndex } from "../index/index-jobs.ts";
 import { NO_CAPS, type NoteCaps } from "../limits/account-limits.ts";
-import type { StoredSource } from "../sources/store.ts";
 import { createVaultStorage, readVaultStorageSettings } from "../storage/storage-settings.ts";
 import { runSyncStep, type SyncLimits, type SyncStepResult } from "./sync-step.ts";
 import { VAULT_SYNC_CHECK_QUEUE, VAULT_SYNC_QUEUE } from "./sync-queues.ts";
 import { listAccountsToCheck, SYNC_TRIGGERS, type SyncTrigger } from "./sync-store.ts";
 
-export { VAULT_SYNC_CHECK_QUEUE, VAULT_SYNC_QUEUE, VAULT_SYNC_QUEUES, VAULT_SYNC_SCHEDULES } from "./sync-queues.ts";
+export { VAULT_SYNC_CHECK_QUEUE, VAULT_SYNC_QUEUE } from "./sync-queues.ts";
 
 /** What the jobs need besides the database: the store and its key secret, and a reader for an account's source. */
 export interface VaultSyncDependencies {
   /** Null when the store or the key secret is not configured: nothing is synced. */
   readonly storage: { readonly storage: FileStorage; readonly keySecret: string } | null;
-  readonly openSource: (source: StoredSource) => VaultSource | null;
+  readonly openSource: SourceOpener;
   readonly limits?: Partial<SyncLimits>;
   /** The plan's caps of an account (FR-18), read when a run is planned; none when absent. */
   readonly getCaps?: (ctx: JobHandlerContext, userId: string) => Promise<NoteCaps>;

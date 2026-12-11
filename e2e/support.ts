@@ -10,10 +10,10 @@ import config from "../softure.config.ts";
 export const MAIL_OUTBOX = join(tmpdir(), "vaultconnector-e2e-mail-outbox.jsonl");
 
 /** The secret the app under test signs unsubscribe links with. A test value: the e2e server is local and throwaway. */
-export const MAILING_UNSUBSCRIBE_SECRET = "e2e-unsubscribe-secret-not-for-production";
+const MAILING_UNSUBSCRIBE_SECRET = "e2e-unsubscribe-secret-not-for-production";
 
 /** The secret the app under test keys addresses with (mailing's recipient key, privacy's email key; 32+ characters). */
-export const SOFTURE_EMAIL_KEY_SECRET = "e2e-email-key-secret-not-for-production";
+const SOFTURE_EMAIL_KEY_SECRET = "e2e-email-key-secret-not-for-production";
 
 /** The environment every app server under test gets, on both hosts. */
 export const APP_TEST_ENV = { MAILING_UNSUBSCRIBE_SECRET, SOFTURE_EMAIL_KEY_SECRET } as const;

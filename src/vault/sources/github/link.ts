@@ -22,14 +22,8 @@ import {
 import { createCodeChallenge, createUserOAuthState, hashUserOAuthState } from "@softure-ai/connections/user-oauth";
 import type { Queryable } from "@softure-ai/db";
 import { toSourceFailure, type SourceResult, type VaultSource } from "../source.ts";
-import {
-  attachInstallationToLinkState,
-  consumeLinkState,
-  createLinkState,
-  recordSourceCheck,
-  saveGithubSource,
-  type StoredGithubSource,
-} from "../store.ts";
+import { attachInstallationToLinkState, consumeLinkState, createLinkState } from "../link-state-store.ts";
+import { recordSourceCheck, saveGithubSource, type StoredGithubSource } from "../store.ts";
 import type { GithubSourceSettings } from "../../settings.ts";
 import { createGithubSource } from "./github-source.ts";
 
@@ -37,7 +31,6 @@ import { createGithubSource } from "./github-source.ts";
 export const GITHUB_SETUP_PATH = "/panel/source/github/setup";
 export const GITHUB_CALLBACK_PATH = "/panel/source/github/callback";
 
-const LINK_STATE_TTL_MS = 10 * 60 * 1000;
 /**
  * How often viewing the source re-checks it with GitHub. Each check spends three calls of the App's shared rate limit,
  * so reloading the screen must not spend more than this.
@@ -85,13 +78,7 @@ const GITHUB_WEB_ORIGIN = "https://github.com";
 export async function startGithubLink(ctx: GithubLinkContext, userId: string): Promise<URL> {
   const { state, stateHash, codeVerifier } = await createUserOAuthState();
   const now = ctx.clock.now();
-  await createLinkState(ctx.db, {
-    userId,
-    stateHash,
-    codeVerifier,
-    now,
-    expiresAt: new Date(now.getTime() + LINK_STATE_TTL_MS),
-  });
+  await createLinkState(ctx.db, { userId, stateHash, codeVerifier, now });
   const url = new URL(`${ctx.webOrigin ?? GITHUB_WEB_ORIGIN}/apps/${encodeURIComponent(ctx.settings.slug)}/installations/new`);
   url.searchParams.set("state", state);
   return url;
@@ -164,10 +151,10 @@ export async function completeGithubLink(ctx: GithubLinkContext, userId: string,
  * Checks a saved link as the App and records the outcome. A temporary failure at GitHub (an outage, a rate limit)
  * keeps the stored status and answers the source as it was.
  */
-export async function checkGithubSource(ctx: GithubLinkContext, userId: string, source: StoredGithubSource): Promise<StoredGithubSource> {
+export async function checkGithubSource(ctx: GithubLinkContext, source: StoredGithubSource): Promise<StoredGithubSource> {
   const outcome = await readLinkOutcome(ctx, source);
   if (outcome === "unknown") return source;
-  const recorded = await recordSourceCheck(ctx.db, { userId, now: ctx.clock.now(), outcome });
+  const recorded = await recordSourceCheck(ctx.db, { source, now: ctx.clock.now(), outcome });
   return recorded?.kind === "github" ? recorded : source;
 }
 

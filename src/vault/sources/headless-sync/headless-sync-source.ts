@@ -12,9 +12,9 @@ import { CONTENT_OVERHEAD_BYTES, createVaultCipher, type EncryptionVersion, type
 import { openSyncSession, type SyncSession, type SyncSocketFactory } from "./sync-socket.ts";
 
 /** At most this many files in the vault; a larger one answers `source.too_large`. */
-export const DEFAULT_MAX_FILES = 50_000;
+const DEFAULT_MAX_FILES = 50_000;
 /** The largest note or attachment one call reads, as for the other sources. */
-export const DEFAULT_MAX_FILE_BYTES = 25 * 1024 * 1024;
+const DEFAULT_MAX_FILE_BYTES = 25 * 1024 * 1024;
 
 export interface HeadlessSyncVault {
   readonly id: string;

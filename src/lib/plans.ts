@@ -10,7 +10,7 @@ import { en } from "../messages/en.ts";
 /** The meters billing counts or caps, by the names billing knows them. */
 export const METERS = { notes: "notes", storageMb: "storage-mb", searches: "searches" } as const;
 
-export const PLAN_LIMITS_ENV = "PLAN_LIMITS";
+const PLAN_LIMITS_ENV = "PLAN_LIMITS";
 
 /** One block of limits: notes copied, MiB of notes copied, searches a calendar month. Null: no limit. */
 export interface PlanLimits {
@@ -20,7 +20,7 @@ export interface PlanLimits {
 }
 
 /** Placeholder trial: 14 days with room to try the product on a real vault. */
-export const TRIAL_DAYS = 14;
+const TRIAL_DAYS = 14;
 export const TRIAL_LIMITS: PlanLimits = { notes: 5_000, storageMb: 500, searches: 1_000 };
 /** Placeholder paid plans: the same limits monthly and yearly. */
 export const PAID_LIMITS: PlanLimits = { notes: 20_000, storageMb: 2_000, searches: 5_000 };
@@ -36,11 +36,11 @@ const UNLIMITED: PlanLimits = { notes: null, storageMb: null, searches: null };
 export const GRACE_DAYS = 30;
 
 /** Where the e2e's fake Stripe answers; unset in production, where `stripe()` calls Stripe itself. */
-export const STRIPE_API_BASE_ENV = "STRIPE_API_BASE";
+const STRIPE_API_BASE_ENV = "STRIPE_API_BASE";
 
 /** The plans' prices in euro cents, set by the owner (OQ-2): 5.00 EUR a month, 50.00 EUR a year. */
-export const PLAN_PRICES = { monthly: 500, yearly: 5_000 } as const;
-export const PLAN_CURRENCY = "EUR";
+const PLAN_PRICES = { monthly: 500, yearly: 5_000 } as const;
+const PLAN_CURRENCY = "EUR";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 

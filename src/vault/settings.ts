@@ -7,11 +7,11 @@ import { readSourceKeyring, type SourceKeyring } from "./sources/s3/s3-credentia
 import { readNonEmpty } from "../lib/env-values.ts";
 
 /** `1` lets an S3 endpoint be `http` or on a private or loopback address: a self-hosted bucket on its own network. */
-export const S3_ALLOW_PRIVATE_ENDPOINTS_ENV = "VAULT_S3_ALLOW_PRIVATE_ENDPOINTS";
+const S3_ALLOW_PRIVATE_ENDPOINTS_ENV = "VAULT_S3_ALLOW_PRIVATE_ENDPOINTS";
 
-export const GITHUB_APP_ID_ENV = "GH_APP_ID";
-export const GITHUB_APP_SLUG_ENV = "GH_APP_SLUG";
-export const GITHUB_APP_PRIVATE_KEY_ENV = "GH_APP_PRIVATE_KEY";
+const GITHUB_APP_ID_ENV = "GH_APP_ID";
+const GITHUB_APP_SLUG_ENV = "GH_APP_SLUG";
+const GITHUB_APP_PRIVATE_KEY_ENV = "GH_APP_PRIVATE_KEY";
 
 /** GitHub's rule for an App's URL name: letters, digits and single hyphens. */
 const APP_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/i;
@@ -53,10 +53,10 @@ export type S3SourceSettings =
   | { readonly kind: "configured"; readonly keyring: SourceKeyring; readonly allowPrivateEndpoints: boolean }
   | { readonly kind: "unconfigured" };
 
-export const DROPBOX_APP_KEY_ENV = "DROPBOX_APP_KEY";
-export const DROPBOX_APP_SECRET_ENV = "DROPBOX_APP_SECRET";
+const DROPBOX_APP_KEY_ENV = "DROPBOX_APP_KEY";
+const DROPBOX_APP_SECRET_ENV = "DROPBOX_APP_SECRET";
 /** A loopback stand-in for Dropbox (end-to-end tests): its API, content and consent hosts under one origin. */
-export const DROPBOX_FAKE_ORIGIN_ENV = "DROPBOX_FAKE_ORIGIN";
+const DROPBOX_FAKE_ORIGIN_ENV = "DROPBOX_FAKE_ORIGIN";
 
 /**
  * The Dropbox source: configured when the product's Dropbox app (`DROPBOX_APP_KEY`, `DROPBOX_APP_SECRET`) and the
@@ -90,7 +90,7 @@ export function readS3SourceSettings(env: Environment): S3SourceSettings {
 }
 
 /** A loopback stand-in for the sync service (end-to-end tests): its account API, and a socket host on loopback. */
-export const HEADLESS_SYNC_FAKE_ORIGIN_ENV = "HEADLESS_SYNC_FAKE_ORIGIN";
+const HEADLESS_SYNC_FAKE_ORIGIN_ENV = "HEADLESS_SYNC_FAKE_ORIGIN";
 
 /**
  * The headless sync source (a remote vault of the account's sync subscription): configured when the vault's keyring is

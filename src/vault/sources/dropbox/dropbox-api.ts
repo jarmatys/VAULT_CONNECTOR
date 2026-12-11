@@ -16,9 +16,9 @@ import {
 import { z } from "zod";
 import { toSourceFailure, type SourceErrorCode, type SourceResult } from "../source.ts";
 
-export const DROPBOX_WEB_ORIGIN = "https://www.dropbox.com";
-export const DROPBOX_API_ORIGIN = "https://api.dropboxapi.com";
-export const DROPBOX_CONTENT_ORIGIN = "https://content.dropboxapi.com";
+const DROPBOX_WEB_ORIGIN = "https://www.dropbox.com";
+const DROPBOX_API_ORIGIN = "https://api.dropboxapi.com";
+const DROPBOX_CONTENT_ORIGIN = "https://content.dropboxapi.com";
 
 /** The read-only pair: list and read files, nothing else. */
 export const DROPBOX_SCOPES: readonly string[] = ["files.metadata.read", "files.content.read"];
@@ -167,7 +167,7 @@ function withOptions(options: DropboxCallOptions): DropboxCallOptions {
  * endpoint error such as `path/not_found` or a revision that is gone) not found; 429 rate limited; 5xx and the
  * network unavailable; anything else unexpected.
  */
-export function toApiFailure(answer: HttpJsonFailure | HttpBytesFailure): SourceResult<never> {
+function toApiFailure(answer: HttpJsonFailure | HttpBytesFailure): SourceResult<never> {
   const retryAfter = "retryAfterSeconds" in answer ? answer.retryAfterSeconds : null;
   return toSourceFailure(toApiCode(answer), retryAfter);
 }

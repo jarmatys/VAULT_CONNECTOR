@@ -15,7 +15,7 @@ import { saveSharedFolders } from "../folders/shared-folders.ts";
 import { runIndexStep } from "../index/index-step.ts";
 import { getIndexProgress } from "../index/index-store.ts";
 import { saveGithubSource } from "../sources/store.ts";
-import { createFakeSource, type FakeSource } from "../testing/fake-source.ts";
+import { createFakeSource, type FakeSource, toOpenedSource } from "../testing/fake-source.ts";
 import { createVaultTestDatabase } from "../testing/test-database.ts";
 import { createVaultSyncJobHandlers, enqueueVaultSync, VAULT_SYNC_CHECK_QUEUE, VAULT_SYNC_QUEUE } from "../sync/sync-jobs.ts";
 import { findLatestRun, listNotes } from "../sync/sync-store.ts";
@@ -48,7 +48,7 @@ afterEach(async () => {
 function handlers(caps?: NoteCaps) {
   return createVaultSyncJobHandlers({
     storage: { storage, keySecret: SECRET },
-    openSource: (source) => sources.get(source.id) ?? null,
+    openSource: (source) => toOpenedSource(sources.get(source.id)),
     getCaps: caps === undefined ? getNoteCaps : () => Promise.resolve(caps),
   });
 }

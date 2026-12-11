@@ -67,6 +67,8 @@ function PickerBody({ picker }: { readonly picker: FolderPicker }) {
           {en.folders.unconfigured}
         </p>
       );
+    case "reconnect":
+      return <Notice text={en.folders.reconnect} action={en.folders.reconnectAction} testId="folders-reconnect" />;
     case "disconnected":
       return <Notice text={en.folders.disconnected} action={en.folders.reconnectAction} testId="folders-disconnected" />;
     case "failed":

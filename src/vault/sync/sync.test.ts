@@ -3,7 +3,7 @@
 // untouched, steps within their budget on a 5,000-note vault, a push seen by the five-minute check within ten minutes,
 // keys without the account id, and the source's failures.
 import { createTestAccount } from "@softure-ai/auth/testing";
-import { createTestClock, type TestClock } from "@softure-ai/core";
+import { createTestClock, err, type TestClock } from "@softure-ai/core";
 import type { TestDatabase } from "@softure-ai/db/testing";
 import { createVaultTestDatabase } from "../testing/test-database.ts";
 import type { FileStorage } from "@softure-ai/files";
@@ -16,7 +16,7 @@ import config from "../../../softure.config.ts";
 import { deleteSource, findSource, saveGithubSource } from "../sources/store.ts";
 import { createAccountNoteStorage, deriveAccountPrefix, getNoteKey } from "../storage/note-storage.ts";
 import type { VaultSource } from "../sources/source.ts";
-import { createFakeSource, type FakeSource } from "../testing/fake-source.ts";
+import { createFakeSource, type FakeSource, toOpenedSource } from "../testing/fake-source.ts";
 import { createVaultSyncJobHandlers, enqueueVaultSync, VAULT_SYNC_QUEUE } from "./sync-jobs.ts";
 import { runSyncStep, type SyncContext } from "./sync-step.ts";
 import { MAX_NOTE_BYTES } from "./sync-plan.ts";
@@ -54,7 +54,7 @@ function jobsContext() {
 function handlers(limits: { maxFiles?: number } = {}) {
   return createVaultSyncJobHandlers({
     storage: { storage, keySecret: SECRET },
-    openSource: (source) => sources.get(source.id) ?? null,
+    openSource: (source) => toOpenedSource(sources.get(source.id)),
     limits,
   });
 }
@@ -239,7 +239,7 @@ describe("the background budget", () => {
       clock,
       storage,
       keySecret: SECRET,
-      openSource: () => source,
+      openSource: () => toOpenedSource(source),
       continueSync: async () => {},
       limits: { maxFiles: 5 },
     };
@@ -254,7 +254,7 @@ describe("the background budget", () => {
     const source = await connect(aliceId, VAULT, ["Work"]);
     await database.db.execute(sql`UPDATE vault.sources SET sync_requested_at = NULL WHERE user_id = ${aliceId}`);
     expect(await acquireSyncLease(database.db, { userId: aliceId, now: clock.now(), until: new Date(clock.now().getTime() + 60_000) })).not.toBeNull();
-    const ctx: SyncContext = { db: database.db, clock, storage, keySecret: SECRET, openSource: () => source, continueSync: async () => {} };
+    const ctx: SyncContext = { db: database.db, clock, storage, keySecret: SECRET, openSource: () => toOpenedSource(source), continueSync: async () => {} };
     expect(await runSyncStep(ctx, { userId: aliceId, trigger: "webhook" })).toEqual({ kind: "busy" });
     expect(source.calls.getCursor).toBe(0);
     const row = await database.db.execute<{ requested: boolean }>(sql`SELECT sync_requested_at IS NOT NULL AS requested FROM vault.sources WHERE user_id = ${aliceId}`);
@@ -269,28 +269,37 @@ describe("a step that fails", () => {
     const source = await connect(aliceId, files, ["Work"]);
     let writesStarted = 0;
     let writesInFlight = 0;
+    // The other workers' writes are held until the first one has failed, so they are in flight when it does.
+    let releaseWrites = () => {};
+    const writesReleased = new Promise<void>((resolve) => {
+      releaseWrites = resolve;
+    });
     const failing: FileStorage = {
       ...storage,
       async put(body, key) {
         writesStarted += 1;
-        if (writesStarted === 1) throw new Error("store refused the write");
+        if (writesStarted === 1) {
+          queueMicrotask(releaseWrites);
+          throw new Error("store refused the write");
+        }
         writesInFlight += 1;
         try {
-          await new Promise((resolve) => setTimeout(resolve, 30));
+          await writesReleased;
           await storage.put(body, key);
         } finally {
           writesInFlight -= 1;
         }
       },
     };
-    const ctx: SyncContext = { db: database.db, clock, storage: failing, keySecret: SECRET, openSource: () => source, continueSync: async () => {}, limits: { concurrency: 4 } };
+    const ctx: SyncContext = { db: database.db, clock, storage: failing, keySecret: SECRET, openSource: () => toOpenedSource(source), continueSync: async () => {}, limits: { concurrency: 4 } };
 
     await expect(runSyncStep(ctx, { userId: aliceId, trigger: "webhook" })).rejects.toThrow("store refused the write");
 
     expect(writesInFlight).toBe(0);
     expect(writesStarted).toBe(4);
     expect(source.calls.readFile).toBe(4);
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    // Several turns of the event loop (not a wall-clock wait): a worker still running would start its next write here.
+    for (let turn = 0; turn < 10; turn += 1) await new Promise((resolve) => setImmediate(resolve));
     expect(writesStarted).toBe(4);
     expect(storage.objects().size).toBe(3);
     expect(await acquireSyncLease(database.db, { userId: aliceId, now: clock.now(), until: new Date(clock.now().getTime() + 60_000) })).not.toBeNull();
@@ -314,7 +323,7 @@ describe("a step that fails", () => {
         return source.getCursor();
       },
     };
-    const ctx: SyncContext = { db: database.db, clock, storage, keySecret: SECRET, openSource: () => slow, continueSync: async () => {}, limits: { leaseMs: 60_000 } };
+    const ctx: SyncContext = { db: database.db, clock, storage, keySecret: SECRET, openSource: () => toOpenedSource(slow), continueSync: async () => {}, limits: { leaseMs: 60_000 } };
 
     const stale = runSyncStep(ctx, { userId: aliceId, trigger: "webhook" });
     await cursorStarted;
@@ -382,9 +391,22 @@ describe("the source's failures", () => {
     expect(await findLatestRun(database.db, aliceId)).toMatchObject({ status: "failed", errorCode: "source.too_large" });
   });
 
+  it("records a failed run with the reason, keeps the copies and the source, when its credentials do not open", async () => {
+    await connect(aliceId, VAULT, ["Work"]);
+    await sync(aliceId);
+    const locked = createVaultSyncJobHandlers({ storage: { storage, keySecret: SECRET }, openSource: () => err("vault.source_credentials_unreadable") });
+    // A later run than the first sync's, so it is the latest one.
+    clock.advance(60_000);
+    await enqueueVaultSync(jobsContext(), { userId: aliceId, trigger: "picks" });
+    await runDueJobs(jobsContext(), { handlers: locked, queues: [VAULT_SYNC_QUEUE], random: () => 0 });
+    expect(await findLatestRun(database.db, aliceId)).toMatchObject({ status: "failed", errorCode: "vault.source_credentials_unreadable" });
+    expect(paths(await listNotes(database.db, aliceId))).toEqual(["Work/Clients/Acme.md", "Work/Plan.md"]);
+    expect(await findSource(database.db, aliceId)).not.toBeNull();
+  });
+
   it("fails without a store and enqueues nothing from the check", async () => {
     await connect(aliceId, VAULT, ["Work"]);
-    const unconfigured = createVaultSyncJobHandlers({ storage: null, openSource: () => null });
+    const unconfigured = createVaultSyncJobHandlers({ storage: null, openSource: () => toOpenedSource(null) });
     await enqueueVaultSync(jobsContext(), { userId: aliceId, trigger: "webhook" });
     expect(await runDueJobs(jobsContext(), { handlers: unconfigured, queues: [VAULT_SYNC_QUEUE] })).toMatchObject({ failed: 1 });
     clock.advance(5 * 60_000);
