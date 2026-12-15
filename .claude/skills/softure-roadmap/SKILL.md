@@ -74,7 +74,7 @@ Read the PRD in full, not in excerpts.
 - **`--close`**: the main roadmap is realised; archive it per WORKFLOW §5.2. Check the four gates
   first and report every failing one at once: rows not `done` / `done_code` and not carried over,
   leftover folders in `context/changes/` (archive each through `softure-archive`, a change without a
-  plan included, before continuing), the full integration result on `<main>` when configured, and
+  plan included, before continuing; a queued roadmap's open change is not a leftover, WORKFLOW §5.2), the full integration result on `<main>` when configured, and
   open checks: the close **refuses** to archive while a `- [ ]` is left under `## Owner decisions and
   checks`. Settle each one first: tick it with its evidence (`— done: <sha | release | path>`), tick it
   as obsolete with the reason (`— obsolete: <reason>`), or carry it to the next or a queued roadmap's
@@ -313,6 +313,13 @@ Never ask. In place of each question:
 - an item of doubtful value → `proposed`; one that needs an owner decision → `blocked (<why>)`;
 - existing open roadmap → revise in place;
 - final review → accept, after a green self-review.
+
+Owner entries in `--auto`: a check the run can do after the deploy (a probe, a free draft, a render check) goes
+into the item's outcome or done-when, never under `## Before the next release` or `## Owner decisions and checks`.
+Only the genuinely owner things become entries (a paid call, a secret or account, a taste call the owner reserved;
+`rules/AGENTS.md`, Operating mode: autonomous). Never write a "release / deploy the batch" step: the release word
+comes from the `done_code` rows. An entry that names an item waits outside the owner queue until that item is
+merged (WORKFLOW §12.1).
 
 Record each choice under `## Decisions (auto)` at the end of the file:
 `- <question> → <choice> (<one-line reason>)`. Never `--promote`; never force `--close`.

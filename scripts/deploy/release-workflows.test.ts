@@ -70,6 +70,22 @@ describe("the release workflows", () => {
     expect(checks).not.toMatch(/^ {2}pull_request:\n {4}paths/m);
   });
 
+  it("write the roadmap state on master after every merge, one run at a time, then start the doctor", () => {
+    const workflow = JSON.parse(readFileSync(join(ROOT, "context/workflow.json"), "utf8")) as { worktree: { cloudState: string } };
+    expect(workflow.worktree.cloudState).toBe("action");
+    const sync = readWorkflow("roadmap-sync.yml");
+    expect(sync).toMatch(/push:\n {4}branches: \[master\]/);
+    expect(sync).not.toContain("pull_request");
+    expect(sync).toContain("concurrency:\n  group: roadmap-sync\n  cancel-in-progress: false\n");
+    expect(sync).toContain("  contents: write");
+    expect(sync).toContain("  actions: write");
+    expect(sync).toContain("runs-on: ubuntu-latest");
+    const skills = JSON.parse(readFileSync(join(ROOT, "node_modules/@softure-ai/skills/package.json"), "utf8")) as { version: string };
+    expect(sync).toContain(`npx --yes --package @softure-ai/skills@${skills.version} softure-skills roadmap-sync --push`);
+    expect(sync).toContain("actions/workflows/checks.yml/dispatches");
+    expect(readWorkflow("checks.yml")).toContain("  workflow_dispatch:\n");
+  });
+
   it("skip the e2e workflows on documentation only, never on the app's own content", () => {
     for (const name of ["e2e.yml", "self-host.yml"]) {
       const text = readWorkflow(name);
