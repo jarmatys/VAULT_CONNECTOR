@@ -175,7 +175,9 @@ genuinely the owner's: a paid provider call that needs the owner's yes, a secret
 connector only the owner has, a release or production deploy (Releases), and a taste judgement the
 owner reserved for themselves in `change.md` or the PRD. Each becomes a tracked item with the exact
 step and its reason (an `Owner step:` handoff line that `wt-roadmap.py done` writes to the roadmap,
-or an issue), never a free-floating checkbox list. After an owner-approved deploy the run performs
+or an issue), never a free-floating checkbox list. A post-deploy check the run can do (a probe, a free
+draft, a render check) is a run check of the item, never a `## Before the next release` entry, and the
+release word is never written by hand (WORKFLOW §12.1). After an owner-approved deploy the run performs
 the checks it can reach (pipeline run, health endpoint, logs) and closes the item; only a check the
 container truly cannot reach becomes a tracked item naming why. A report never lists manual checks as
 the owner's to-do.
@@ -316,7 +318,9 @@ Only a "stop" or "pause" from the owner, recorded in memory, holds it back.
   owner-step and release lines from the archived `change.md` (`softure-archive --handoff`). In this
   mode it refuses `Owner check:` lines and `waiting: owner check`: verify them, then re-run it with
   `--verified "<evidence>"`. Only `worktree.cloudState: "branch"` keeps the old flow, where the
-  branch carries its own row.
+  branch carries its own row. With `worktree.cloudState: "action"` nobody runs `open`, `stage`, `ready` or `done`
+  by hand (they print a note): the `roadmap-sync` workflow marks the item done on the main branch right after the
+  merge, and the thread only checks that its row changed (`git log origin/<main> -1 -- context/foundation/roadmap.md`).
 - **Merge the main branch in only when needed** (`autonomy.remergeMain: "when-needed"`, the default).
   After the go, run `softure-worktree/scripts/wt-merge-check.py`. `merge-as-is` (the forge reports the
   pull request mergeable, and since the branch last merged it the main branch brought no migration, no

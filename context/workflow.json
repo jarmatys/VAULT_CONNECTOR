@@ -23,7 +23,7 @@
       "npm ci --no-audit --no-fund"
     ],
     "maxParallel": 4,
-    "cloudState": "branch"
+    "cloudState": "action"
   },
   "release": {
     "owner": true
