@@ -4,7 +4,7 @@
   "mode": "autonomous",
   "main_branch": "master",
   "chat_language": "pl",
-  "updated_at": "2026-12-15T10:31:47Z",
+  "updated_at": "2026-12-17T14:08:43Z",
   "active_roadmap": null,
   "queued": [
     {
@@ -127,7 +127,16 @@
       ]
     }
   ],
-  "open_changes": [],
+  "open_changes": [
+    {
+      "change_id": "roadmap-sync-push-check",
+      "title": "The roadmap-sync workflow pushes its commit to master",
+      "status": "new",
+      "roadmap_item": null,
+      "updated": "2026-12-17",
+      "stage": null
+    }
+  ],
   "owner_queue": [],
   "owner_queue_pending": [],
   "last_release": null
