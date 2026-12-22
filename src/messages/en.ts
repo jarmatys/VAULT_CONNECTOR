@@ -205,6 +205,7 @@ export const en = {
       paid: "Paid plan",
       free: "Free",
       read_only: "Access ended",
+      unlimited: "No plan limits",
     },
   },
   plans: {

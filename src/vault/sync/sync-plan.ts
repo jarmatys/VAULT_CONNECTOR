@@ -12,6 +12,9 @@ import type { SourceFile } from "../sources/source.ts";
 /** The largest note copied (1 MiB); a larger one is skipped and counted, never an error (FR-7). */
 export const MAX_NOTE_BYTES = 1024 * 1024;
 
+/** The `path` column's limit, in characters. */
+const MAX_PATH_LENGTH = 1024;
+
 export interface SyncCopy {
   readonly path: string;
   readonly version: string;
@@ -23,7 +26,7 @@ export interface SyncPlan {
   readonly removals: readonly string[];
   /** Notes in picked folders over the size limit. */
   readonly skippedTooLarge: number;
-  /** Files in picked folders that are not notes (attachments, drawings, other formats), outside dot folders. */
+  /** Files in picked folders that are not notes (attachments, drawings, other formats, a path no row can hold), outside dot folders. */
   readonly skippedNotNote: number;
   /** Notes in picked folders over the plan's note or storage cap. */
   readonly skippedOverLimit: number;
@@ -46,7 +49,7 @@ export function planSync(input: PlanSyncInput): SyncPlan {
   let skippedNotNote = 0;
   for (const file of input.files) {
     if (!input.picks.some((folder) => isUnderFolder(file.path, folder))) continue;
-    if (!isNotePath(file.path)) {
+    if (!isNotePath(file.path) || !isStorablePath(file.path)) {
       if (!isHidden(file.path)) skippedNotNote += 1;
       continue;
     }
@@ -92,6 +95,11 @@ function applyCaps(shared: Map<string, SourceFile>, copies: ReadonlyMap<string, 
 /** Whether nothing has to change. */
 export function isEmptyPlan(plan: SyncPlan): boolean {
   return plan.copies.length === 0 && plan.removals.length === 0;
+}
+
+/** Whether the notes table can hold the path: a length it allows, no empty segment, no NUL. */
+function isStorablePath(path: string): boolean {
+  return [...path].length <= MAX_PATH_LENGTH && !path.includes("\u0000") && path.split("/").every((segment) => segment !== "");
 }
 
 function isHidden(path: string): boolean {

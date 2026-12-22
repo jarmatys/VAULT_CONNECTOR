@@ -133,10 +133,11 @@ owner's word for the first release.
    (max-age of at least six months), which verify checks.
 2. **Neon.** A project in an EU region (e.g. Frankfurt), Postgres 17. Enable `vector` and `pg_trgm` (`CREATE EXTENSION vector; CREATE EXTENSION pg_trgm;`
    as the owner role; the vault migration 0005 creates them too when the role may). Create two roles: a migrator that owns the schema (its direct URL is `MIGRATE_DATABASE_URL`) and an
-   app role the Worker uses (rows only). Until the app role's grants come with a later item, the Hyperdrive
-   configuration may use the migrator.
-3. **Hyperdrive.** `npx wrangler hyperdrive create vaultconnector --connection-string="<URL of the app role>"` with the
-   account's token; put the printed id into `HYPERDRIVE_ID`.
+   app role the Worker uses (rows only). Give the app role its grants as `docker/postgres/initdb/01-roles.sql` does for
+   the self-hosted stack (usage and rows on the schemas, default privileges for tables the migrator creates later, the
+   migrations ledger read-only). The Worker never connects as the migrator.
+3. **Hyperdrive.** Read the app role's URL without leaving it in the shell's history (`read -rs APP_ROLE_URL`), then `npx wrangler
+   hyperdrive create vaultconnector --connection-string="$APP_ROLE_URL"` with the account's token; put the printed id into `HYPERDRIVE_ID`.
 4. **Backup storage.** An R2 bucket with the EU jurisdiction, with an object lock of 30 days and a lifecycle rule
    that deletes objects after 31 days (`npx --package=@softure-ai/backup softure-backup lifecycle` prints the rule). Two R2 API tokens scoped to
    that bucket: write-only (Object Write) for `production`, read-only (Object Read) for `backup-verify`.
@@ -178,14 +179,14 @@ owner's word for the first release.
 8. **API token.** A Cloudflare API token with the permissions in the table above; `CLOUDFLARE_API_TOKEN` and
    `CLOUDFLARE_ACCOUNT_ID`.
 9. **GitHub.** Create the environments `production` and `backup-verify` with the values above. In `production`, limit
-   deployment branches and tags to `master` and `v*`, and add the owner as a required reviewer if every deploy should
-   wait for a click.
+   deployment branches and tags to `master` and `v*`, and add the owner as a required reviewer of both environments. A release runs the
+   workflow file of its own tag, so without a reviewer anyone who can push a tag can reach the secrets.
 10. **First release.** Actions → `auto-release` → Run workflow on `master`. Watch `release` finish green (migrate,
    deploy, verify); then open `https://<APP_DOMAIN>/api/health`.
 11. **Backups on.** Set `PRODUCTION_LIVE=true`, run `backup` once by hand and, after it, `backup verify`; both green.
 12. **Alerts.** On the product's own Grafana Cloud stack create the contact point `VaultConnector operator` (the
-    operator's mail), then apply the rules once the first release sends logs: `GRAFANA_URL=… GRAFANA_TOKEN=… npm run
-    grafana:alerts` prints the plan, `npm run grafana:alerts -- --commit` applies it. Send a test alert:
+    operator's mail), then apply the rules once the first release sends logs: with `GRAFANA_URL` and
+    `GRAFANA_TOKEN` in the environment (`read -rs GRAFANA_TOKEN; export GRAFANA_TOKEN`), `npm run grafana:alerts` prints the plan, `npm run grafana:alerts -- --commit` applies it. Send a test alert:
     `npx softure-alerts test` with the production values.
     **The first admin.** Register the operator's account in the panel, then, with the production `DATABASE_URL` in the
     environment, run `npm run grant-role -- --email=<address> --role=admin`: it shows the change and rolls back; add

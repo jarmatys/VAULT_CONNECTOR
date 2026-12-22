@@ -71,6 +71,7 @@ export function createVaultSyncJobHandlers(dependencies: VaultSyncDependencies |
           await deps.onSyncOutcome?.(context, { userId: payload.userId, outcome: { kind: "failed", errorCode: "vault.sync_unconfigured" } });
           return failJob("vault.sync_unconfigured");
         }
+        const isLastAttempt = context.job.attempts >= context.job.maxAttempts;
         const result = await runSyncStep(
           {
             db: context.db,
@@ -87,8 +88,12 @@ export function createVaultSyncJobHandlers(dependencies: VaultSyncDependencies |
             ...(deps.getCaps === undefined ? {} : { getCaps: (userId: string) => deps.getCaps?.(context, userId) ?? Promise.resolve(NO_CAPS) }),
           },
           payload,
-        );
-        const outcome = toSyncOutcome(result, { isLastAttempt: context.job.attempts >= context.job.maxAttempts });
+        ).catch(async (error: unknown) => {
+          // A step that throws on its last attempt is a failed sync the operator hears of like any other.
+          if (isLastAttempt) await deps.onSyncOutcome?.(context, { userId: payload.userId, outcome: { kind: "failed", errorCode: "vault.sync_crashed" } });
+          throw error;
+        });
+        const outcome = toSyncOutcome(result, { isLastAttempt });
         if (outcome !== null) await deps.onSyncOutcome?.(context, { userId: payload.userId, outcome });
         // Copies changed: index them. The dedup key merges this with a pending index step.
         if (result.kind === "continued" || result.kind === "finished") {

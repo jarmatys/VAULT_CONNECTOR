@@ -1,10 +1,11 @@
-// The operator's admin pages on both hosts: a signed-in account without the admin role gets a 404 on the jobs and
-// alerts pages, and the same account sees both once it holds the role (granted in auth.user_roles, as the operator would).
+// The operator's admin pages on both hosts: a signed-in account without the admin role gets a 404 on the jobs,
+// alerts and billing pages, and the same account sees the first two once it holds the role (granted in auth.user_roles, as the operator would).
 import { alertsMessages } from "@softure-ai/alerts";
 import { jobsMessages } from "@softure-ai/jobs";
 import { expect, registerAccount, test, uniqueEmail } from "@softure-ai/testing/playwright";
 import { randomUUID } from "node:crypto";
 import { ADMIN_ALERTS_PATH, ADMIN_JOBS_PATH } from "../src/jobs/alerts.ts";
+import { ADMIN_BILLING_PATH } from "../src/panel-paths.ts";
 import { AUTH_COPY, deleteAccounts, openAccountsDatabase, PANEL_PATH } from "./accounts.ts";
 
 const created: string[] = [];
@@ -18,12 +19,12 @@ test.afterAll(async () => {
   }
 });
 
-test("the jobs and alerts pages are hidden from an account without the admin role and shown to an admin", async ({ page }) => {
+test("the admin pages are hidden from an account without the admin role and shown to an admin", async ({ page }) => {
   const email = uniqueEmail("vc-admin");
   created.push(email);
   await registerAccount(page, { copy: AUTH_COPY, email, password: randomUUID(), landingPath: PANEL_PATH });
 
-  for (const path of [ADMIN_JOBS_PATH, ADMIN_ALERTS_PATH]) {
+  for (const path of [ADMIN_JOBS_PATH, ADMIN_ALERTS_PATH, ADMIN_BILLING_PATH]) {
     const response = await page.goto(path);
     expect(response?.status()).toBe(404);
   }

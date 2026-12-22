@@ -9,6 +9,7 @@ import type { FileStorage } from "@softure-ai/files";
 import type { Embedder } from "@softure-ai/llm";
 import { createAccountNoteStorage } from "../storage/note-storage.ts";
 import { requestSync } from "../sync/sync-store.ts";
+import { decodeNoteText } from "../toc/note-text.ts";
 import { clearIndexFailure, deleteNoteVersion, listPendingNotes, recordIndexFailure, replaceNotePassages, type IndexedPassage, type PendingNote } from "./index-store.ts";
 import { describePassage, splitIntoPassages, type Passage } from "./split-into-passages.ts";
 
@@ -22,6 +23,9 @@ export interface IndexLimits {
 }
 
 const DEFAULT_INDEX_LIMITS: IndexLimits = { maxNotes: 20, maxMs: 20_000, retryAfterSeconds: 300 };
+
+/** The `search_text` column's limit; folding can lengthen a text (one ligature may become a whole phrase). */
+const MAX_SEARCH_TEXT_LENGTH = 8_000;
 
 /** The model id stored with a keyword-only index. */
 export const KEYWORD_ONLY_MODEL = "";
@@ -75,7 +79,7 @@ export async function runIndexStep(ctx: IndexContext, input: { readonly userId: 
       ordinal: passage.ordinal,
       heading: passage.heading,
       body: passage.body,
-      searchText: foldWords(describePassage(entry.note.title, passage)),
+      searchText: foldWords(describePassage(entry.note.title, passage)).slice(0, MAX_SEARCH_TEXT_LENGTH),
       embedding: vectors?.[offset + index] ?? null,
     }));
     offset += entry.passages.length;
@@ -106,7 +110,7 @@ async function readNotes(ctx: IndexContext, userId: string, pending: readonly Pe
       missing.push(note);
       continue;
     }
-    read.push({ note, passages: splitIntoPassages(new TextDecoder().decode(bytes)) });
+    read.push({ note, passages: splitIntoPassages(decodeNoteText(bytes)) });
   }
   return { read, missing };
 }

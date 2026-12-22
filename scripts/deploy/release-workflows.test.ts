@@ -171,7 +171,19 @@ describe("the release workflows", () => {
     expect(verify).toContain("  issues: write");
     expect(verify).toContain("- name: Report the failed check\n        if: failure()");
     expect(verify).toContain("- name: Close the reports of earlier failures\n        if: success()");
-    expect(verify).toContain("npx --yes --package=@softure-ai/backup@0.1.3 softure-backup verify");
+  });
+
+  it("run other people's actions in a job with secrets only at a pinned commit", () => {
+    for (const name of [...PRODUCTION_WORKFLOWS, "roadmap-sync.yml"]) {
+      for (const match of readWorkflow(name).matchAll(/uses: ((?!\.\/)\S+)/g)) expect(`${name}: ${match[1] ?? ""}`).toMatch(/@[0-9a-f]{40}$/);
+    }
+  });
+
+  it("back up and verify with the backup package of the lockfile", () => {
+    const { version } = JSON.parse(readFileSync(join(ROOT, "node_modules/@softure-ai/backup/package.json"), "utf8")) as { version: string };
+    expect(readWorkflow("backup.yml")).toContain(`backup-cli-version: ${version}\n`);
+    // The step holds the private key: the binary `npm ci` installed, never a fresh download.
+    expect(readWorkflow("backup-verify.yml")).toContain("| npx --no-install softure-backup verify");
   });
 
   it("skip the scheduled backups until the owner marks production live", () => {

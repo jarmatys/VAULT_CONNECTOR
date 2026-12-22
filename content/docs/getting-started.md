@@ -21,8 +21,10 @@ Pick where your vault lives:
 - **An S3-compatible bucket** (Cloudflare R2, Amazon S3, Backblaze B2, MinIO and others). Give the endpoint, the
   bucket, an optional folder inside it and a key pair that can only list and read.
 - **A Dropbox folder.** Approve read access in Dropbox and choose the folder that holds your vault.
+- **A vault in Obsidian Sync.** Sign in with your Obsidian account and choose the vault. The connection is a session of
+  that account; VaultConnector only reads with it.
 
-You can revoke the access at any time at the source (uninstall the app, delete the key, disconnect Dropbox); the
+You can revoke the access at any time at the source (uninstall the app, delete the key, disconnect Dropbox, end the session); the
 panel shows the source as disconnected and stops reading it.
 
 ## 3. Pick the folders to share

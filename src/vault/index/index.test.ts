@@ -92,6 +92,17 @@ async function readVector(userId: string, path: string, ordinal: number): Promis
 }
 
 describe("indexing synced notes", () => {
+  it.each([
+    { name: "a NUL character in its text and title", text: "---\ntitle: Odd \u0000 title\ntags: [a\u0000b]\n---\nBody \u0000 text" },
+    { name: "a heading longer than the column", text: `# ${"long ".repeat(600)}\nBody` },
+    { name: "characters that fold into a longer text than the column", text: "\ufdfa".repeat(1_500) },
+  ])("indexes a note with $name and every note after it", async ({ text }) => {
+    await connect(aliceId, { "Work/A.md": "First", "Work/B.md": text, "Work/C.md": "Last" }, ["Work"]);
+    expect((await sync(aliceId)).failed).toBe(0);
+    expect((await index(null)).failed).toBe(0);
+    expect(await getIndexProgress(database.db, { userId: aliceId, model: "" })).toMatchObject({ notes: 3, indexed: 3, failure: null });
+  });
+
   it("cuts every picked note into passages with folded text and a vector, after a sync enqueues it", async () => {
     await connect(aliceId, { "Work/Acme.md": "# Meetings\nWeekly call with the client.\n\n# Budget\nPlan for next year.", "Personal/Diary.md": "Private." }, ["Work"]);
     await sync(aliceId);

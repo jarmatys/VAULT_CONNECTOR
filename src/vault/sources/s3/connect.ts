@@ -60,6 +60,7 @@ export async function connectS3Source(ctx: S3ConnectContext, userId: string, inp
   if (reach === "private") return err("vault.s3_endpoint_private");
   const fetch = selectS3Fetch({
     allowPrivateEndpoints,
+    endpoint: location.value.endpoint,
     ...(ctx.fetch === undefined ? {} : { fetch: ctx.fetch }),
     ...(ctx.resolveHost === undefined ? {} : { resolveHost: ctx.resolveHost }),
     // Found public just now: the probe does not resolve it again.

@@ -130,6 +130,36 @@ describe("the first sync", () => {
     expect(await findLatestRun(database.db, aliceId)).toMatchObject({ status: "succeeded", skippedTooLarge: 1 });
   });
 
+  it("skips and counts a note whose path no row can hold, and copies the others", async () => {
+    const files = { "Work/Plan.md": "# Plan", [`Work/${"long/".repeat(210)}Deep.md`]: "deep", "Work//Empty.md": "empty", "Work/Nul\u0000.md": "nul" };
+    await connect(aliceId, files, ["Work"]);
+    await sync(aliceId);
+    expect(paths(await listNotes(database.db, aliceId))).toEqual(["Work/Plan.md"]);
+    expect(await findLatestRun(database.db, aliceId)).toMatchObject({ status: "succeeded", copied: 1, skippedNotNote: 3 });
+  });
+
+  it("tells the operator of a sync that keeps throwing, once its attempts are used up", async () => {
+    await connect(aliceId, VAULT, ["Work"]);
+    const outcomes: unknown[] = [];
+    const throwing = createVaultSyncJobHandlers({
+      storage: { storage, keySecret: SECRET },
+      openSource: () => {
+        throw new Error("a bug in an adapter");
+      },
+      onSyncOutcome: (_ctx, { outcome }) => {
+        outcomes.push(outcome);
+        return Promise.resolve();
+      },
+    });
+    await enqueueVaultSync(jobsContext(), { userId: aliceId, trigger: "webhook" });
+    for (let attempt = 1; attempt <= 8; attempt += 1) {
+      expect(outcomes).toEqual([]);
+      await runDueJobs(jobsContext(), { handlers: throwing, queues: [VAULT_SYNC_QUEUE], random: () => 0 });
+      clock.advance(3_600_000);
+    }
+    expect(outcomes).toEqual([{ kind: "failed", errorCode: "vault.sync_crashed" }]);
+  });
+
   it("writes keys that hold neither the account id nor a note path", async () => {
     await connect(aliceId, VAULT, ["Work"]);
     await sync(aliceId);
@@ -145,6 +175,67 @@ describe("the first sync", () => {
       expect(key).not.toContain(aliceId);
       expect(key).not.toContain("Work");
     }
+  });
+});
+
+describe("picks saved while a sync is running", () => {
+  /** Saves `picks` once, in the middle of the source's next listing. */
+  function pickDuringListing(source: FakeSource, picks: string[]) {
+    const listTree = source.listTree.bind(source);
+    let isSaved = false;
+    source.listTree = async () => {
+      if (!isSaved) {
+        isSaved = true;
+        await pick(aliceId, picks);
+      }
+      return listTree();
+    };
+  }
+
+  it.each([
+    { name: "unpicked", before: ["Work", "Personal"], after: ["Work"], expected: ["Work/Clients/Acme.md", "Work/Plan.md"] },
+    { name: "added", before: ["Personal"], after: ["Personal", "Work"], expected: ["Personal/Diary.md", "Work/Clients/Acme.md", "Work/Plan.md"] },
+  ])("follows a folder $name during the listing without another push", async ({ before, after, expected }) => {
+    const source = await connect(aliceId, VAULT, before);
+    pickDuringListing(source, after);
+    await sync(aliceId);
+    expect(paths(await listNotes(database.db, aliceId))).toEqual(expected);
+    expect(storage.objects().size).toBe(expected.length);
+  });
+
+  it("follows picks saved while a step finds nothing new at the source", async () => {
+    const source = await connect(aliceId, VAULT, ["Work"]);
+    await sync(aliceId);
+    const getCursor = source.getCursor.bind(source);
+    let isSaved = false;
+    source.getCursor = async () => {
+      if (!isSaved) {
+        isSaved = true;
+        await pick(aliceId, ["Personal"]);
+      }
+      return getCursor();
+    };
+    await sync(aliceId);
+    expect(paths(await listNotes(database.db, aliceId))).toEqual(["Personal/Diary.md"]);
+  });
+
+  it("reads no further note of a folder unpicked during a run", async () => {
+    const source = await connect(aliceId, { "Work/A.md": "a", "Work/B.md": "b", "Work/C.md": "c" }, ["Work"]);
+    const context: SyncContext = {
+      db: database.db,
+      clock,
+      storage,
+      keySecret: SECRET,
+      openSource: () => toOpenedSource(source),
+      continueSync: () => Promise.resolve(),
+      limits: { maxFiles: 1 },
+    };
+    expect((await runSyncStep(context, { userId: aliceId, trigger: "picks" })).kind).toBe("continued");
+    await pick(aliceId, []);
+    for (let step = 0; step < 6; step += 1) await runSyncStep(context, { userId: aliceId, trigger: "picks" });
+    expect(source.calls.readFile).toBe(1);
+    expect(await listNotes(database.db, aliceId)).toEqual([]);
+    expect(storage.objects().size).toBe(0);
   });
 });
 
@@ -253,7 +344,7 @@ describe("the background budget", () => {
   it("asks for a later run instead of working while another step holds the account", async () => {
     const source = await connect(aliceId, VAULT, ["Work"]);
     await database.db.execute(sql`UPDATE vault.sources SET sync_requested_at = NULL WHERE user_id = ${aliceId}`);
-    expect(await acquireSyncLease(database.db, { userId: aliceId, now: clock.now(), until: new Date(clock.now().getTime() + 60_000) })).not.toBeNull();
+    expect(await acquireSyncLease(database.db, { userId: aliceId, now: clock.now(), until: new Date(clock.now().getTime() + 60_000) })).toBe(true);
     const ctx: SyncContext = { db: database.db, clock, storage, keySecret: SECRET, openSource: () => toOpenedSource(source), continueSync: async () => {} };
     expect(await runSyncStep(ctx, { userId: aliceId, trigger: "webhook" })).toEqual({ kind: "busy" });
     expect(source.calls.getCursor).toBe(0);
@@ -302,7 +393,7 @@ describe("a step that fails", () => {
     for (let turn = 0; turn < 10; turn += 1) await new Promise((resolve) => setImmediate(resolve));
     expect(writesStarted).toBe(4);
     expect(storage.objects().size).toBe(3);
-    expect(await acquireSyncLease(database.db, { userId: aliceId, now: clock.now(), until: new Date(clock.now().getTime() + 60_000) })).not.toBeNull();
+    expect(await acquireSyncLease(database.db, { userId: aliceId, now: clock.now(), until: new Date(clock.now().getTime() + 60_000) })).toBe(true);
   });
 
   it("does not free the lease of a step that took over after its own lease ran out", async () => {
@@ -329,11 +420,11 @@ describe("a step that fails", () => {
     await cursorStarted;
     clock.advance(61_000);
     const newer = await acquireSyncLease(database.db, { userId: aliceId, now: clock.now(), until: new Date(clock.now().getTime() + 60_000) });
-    expect(newer).not.toBeNull();
+    expect(newer).toBe(true);
     resumeCursor();
     await stale;
 
-    expect(await acquireSyncLease(database.db, { userId: aliceId, now: clock.now(), until: new Date(clock.now().getTime() + 60_000) })).toBeNull();
+    expect(await acquireSyncLease(database.db, { userId: aliceId, now: clock.now(), until: new Date(clock.now().getTime() + 60_000) })).toBe(false);
   });
 });
 

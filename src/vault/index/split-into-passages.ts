@@ -22,6 +22,9 @@ export interface PassageLimits {
 
 const DEFAULT_PASSAGE_LIMITS: PassageLimits = { targetChars: 1_000, maxChars: 1_600, maxPassages: 200 };
 
+/** The `heading` column's limit: a longer heading path is cut, never refused. */
+const MAX_HEADING_LENGTH = 2_000;
+
 const HEADING = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
 const FENCE = /^\s*(```|~~~)/;
 
@@ -80,7 +83,7 @@ function readSections(text: string): Section[] {
     const level = match[1]?.length ?? 1;
     while (path.length > 0 && (path[path.length - 1]?.level ?? 0) >= level) path.pop();
     path.push({ level, title: match[2] ?? "" });
-    sections.push({ heading: path.map((entry) => entry.title).join(" > "), lines: [] });
+    sections.push({ heading: path.map((entry) => entry.title).join(" > ").slice(0, MAX_HEADING_LENGTH), lines: [] });
   }
   return sections;
 }

@@ -11,7 +11,7 @@ can read them from your phone when your computer is off.
 
 ## Can the assistant change my notes?
 
-No. Every tool is read-only, the source is read with read-only access, and no token can write.
+No. Every tool is read-only, the source is only read, and no token can write.
 
 ## Which notes can it read?
 
@@ -23,7 +23,7 @@ No. VaultConnector is an independent service for Obsidian vaults. Obsidian is a 
 
 ## Where does my vault have to live?
 
-In a git repository on GitHub, an S3-compatible bucket or a Dropbox folder. The panel connects one source per
+In a git repository on GitHub, an S3-compatible bucket, a Dropbox folder or Obsidian Sync. The panel connects one source per
 account.
 
 ## Which assistants work?

@@ -159,4 +159,38 @@ describe("the S3 adapter", () => {
     expect(requests[0]?.headers.get("x-amz-date")).toBe("20261117T100000Z");
     expect(requests[0]?.headers.get("authorization")).toMatch(/^AWS4-HMAC-SHA256 Credential=AKIAFICTIONAL0000001\/20261117\/auto\/s3\/aws4_request, /);
   });
+
+  describe("against an endpoint that never ends its listing", () => {
+    function endless(contents: string, onPage: () => void = () => undefined) {
+      let pages = 0;
+      const clock = createTestClock(new Date("2026-11-17T10:00:00Z"));
+      const source = createS3Source({
+        location: locate("vault"),
+        credentials: KEYS,
+        clock,
+        fetch: () => {
+          pages += 1;
+          onPage();
+          return Promise.resolve(
+            new Response(`<ListBucketResult>${contents}<IsTruncated>true</IsTruncated><NextContinuationToken>${String(pages)}</NextContinuationToken></ListBucketResult>`),
+          );
+        },
+      });
+      return { source, clock, countPages: () => pages };
+    }
+
+    it("stops after a bounded number of pages that hold no file of the vault", async () => {
+      const { source, countPages } = endless("<Contents><Key>vault/</Key><ETag>&quot;a&quot;</ETag><Size>0</Size></Contents>");
+      const listing = await source.listTree();
+      expect(!listing.ok && listing.error).toBe("source.too_large");
+      expect(countPages()).toBe(100);
+    });
+
+    it("stops after a minute of slow pages", async () => {
+      const slow = endless("", () => slow.clock.advance(9_000));
+      const listing = await slow.source.listTree();
+      expect(!listing.ok && listing.error).toBe("source.unavailable");
+      expect(slow.countPages()).toBe(7);
+    });
+  });
 });

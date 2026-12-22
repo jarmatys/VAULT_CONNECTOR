@@ -16,7 +16,6 @@ import {
 import { mailingResetSender } from "@softure-ai/auth/mailing";
 import { backup } from "@softure-ai/backup";
 import { billing, BILLING_RATE_LIMIT_BUCKETS } from "@softure-ai/billing";
-import { billingJobSchedules } from "@softure-ai/billing/jobs";
 import { defineSoftureConfig } from "@softure-ai/core";
 import { registerSoftureConfig } from "@softure-ai/core/next";
 import { featureSwitches } from "@softure-ai/feature-switches";
@@ -27,6 +26,7 @@ import { mcpAccessJobSchedules } from "@softure-ai/mcp-access/jobs";
 import { metering } from "@softure-ai/metering";
 import { createMeteringJobSchedules } from "@softure-ai/metering/jobs";
 import { fakeMailProvider } from "@softure-ai/mailing/testing";
+import { configureLogging } from "@softure-ai/observability";
 import { ops } from "@softure-ai/ops";
 import { privacy, PRIVACY_RATE_LIMIT_BUCKETS } from "@softure-ai/privacy";
 import { recordRegistrationConsent } from "@softure-ai/privacy/server";
@@ -40,6 +40,7 @@ import { GITHUB_CLIENT_ID_ENV, GITHUB_CLIENT_SECRET_ENV, readAccountSettings } f
 import { createGithubFakeFetch } from "./src/auth/github-fetch.ts";
 import { ADMIN_ALERTS_PATH, ADMIN_JOBS_PATH, OPERATOR_HEARTBEAT_QUEUES, OPERATOR_HEARTBEAT_SCHEDULES } from "./src/jobs/alerts.ts";
 import { readOperatorAlertSettings } from "./src/jobs/alert-settings.ts";
+import { selectBillingSchedules } from "./src/jobs/billing-jobs.ts";
 import { operator } from "./src/jobs/operator-module.ts";
 import { LEGAL_DOCUMENTS, LEGAL_PATHS } from "./src/lib/legal-documents.ts";
 import { FUNNEL_STEPS, LANDING_PATH, PRIVACY_POLICY_DOCUMENT, WAITLIST_PLACEMENT, WAITLIST_SCOPE } from "./src/site.ts";
@@ -59,6 +60,11 @@ import { VAULT_SYNC_QUEUE, VAULT_SYNC_QUEUES, VAULT_SYNC_SCHEDULES } from "./src
 import { readHost, readSettings, type MailTransport } from "./src/settings.ts";
 import { AGENT_READY_DESCRIPTION, AGENT_READY_NAME, AGENT_READY_PROVIDER, DOCS_SITEMAP_ENTRIES, HEALTH_PATH } from "./src/docs/agent-discovery.ts";
 import { DOCS_PATH } from "./src/docs/docs-content.ts";
+
+// Every process loads this file (the app, the Worker, the job worker, the scripts), so it decides what a log may say: an
+// error is logged by its kind and code, never by its message. A failed query's message carries its values, and those can
+// be a note's text, which the privacy policy keeps out of the logs.
+configureLogging({ errorDetails: "label" });
 
 const settings = readSettings(process.env);
 const accounts = readAccountSettings(process.env);
@@ -217,7 +223,8 @@ const config = defineSoftureConfig({
         ...VAULT_ERASE_SCHEDULES,
         ...VAULT_PURGE_SCHEDULES,
         // Billing's reminder mail (trial or paid access ending, then ended) and the expiry of open invoice requests.
-        ...billingJobSchedules,
+        // An unlimited (self-hosted) instance sells no access, so nothing on it ends and no reminder goes out.
+        ...selectBillingSchedules(process.env),
         ...alertsJobSchedules,
         ...OPERATOR_HEARTBEAT_SCHEDULES,
       },
