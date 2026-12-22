@@ -16,7 +16,7 @@ export function readPostedFolders(formData: FormData): string[] {
 /** Why a save did not go through: a code of the store, or a source that could not list the vault at save time. */
 export type FolderSaveErrorCode = SharedFolderErrorCode | "vault.folder_source_failed";
 
-const SAVE_ERRORS: ReadonlySet<string> = new Set<FolderSaveErrorCode>(["vault.folder_unknown", "vault.folder_no_source", "vault.folder_source_failed"]);
+const SAVE_ERRORS: ReadonlySet<string> = new Set<FolderSaveErrorCode>(["vault.folder_unknown", "vault.folder_no_source", "vault.folder_too_many", "vault.folder_source_failed"]);
 
 export function toFolderResultPath(result: { readonly ok: true } | { readonly ok: false; readonly error: FolderSaveErrorCode }): string {
   return result.ok ? `${FOLDERS_PATH}?saved=1` : `${FOLDERS_PATH}?error=${encodeURIComponent(result.error)}`;

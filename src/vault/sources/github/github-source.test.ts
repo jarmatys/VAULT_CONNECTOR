@@ -148,6 +148,7 @@ describe("the git source", () => {
       [{ status: 403, body: {} }, { ok: false, error: "source.disconnected", retryAfterSeconds: null }],
       [{ status: 403, body: {}, headers: { "x-ratelimit-remaining": "0" } }, { ok: false, error: "source.rate_limited", retryAfterSeconds: null }],
       [{ status: 403, body: {}, headers: { "x-ratelimit-remaining": "4100", "retry-after": "60" } }, { ok: false, error: "source.rate_limited", retryAfterSeconds: 60 }],
+      [{ status: 403, body: { message: "You have exceeded a secondary rate limit." } }, { ok: false, error: "source.rate_limited", retryAfterSeconds: null }],
       [{ status: 429, body: {}, headers: { "retry-after": "60" } }, { ok: false, error: "source.rate_limited", retryAfterSeconds: 60 }],
       [{ status: 502, body: {} }, { ok: false, error: "source.unavailable", retryAfterSeconds: null }],
       [{ body: { unexpected: true } }, { ok: false, error: "source.unexpected", retryAfterSeconds: null }],
