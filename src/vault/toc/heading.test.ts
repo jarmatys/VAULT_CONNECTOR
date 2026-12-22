@@ -25,6 +25,7 @@ describe("a note with very long runs of spaces or number signs", () => {
     ["a heading", `# a${spaces}b`],
     ["a heading that ends in spaces and signs", `# a${" #".repeat(150_000)}b`],
     ["a frontmatter value", `---\ntitle: a${spaces}b\n---\ntext`],
+    ["a frontmatter value that ends in a line separator", `---\ntitle:${spaces}x\u2028\n---\ntext`],
     ["a frontmatter list", `---\ntags:\n${spaces}- a${spaces}b\n---\ntext`],
   ])("is read in one pass in %s", (_name, text) => {
     const startedAt = performance.now();

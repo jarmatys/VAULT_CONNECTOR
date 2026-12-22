@@ -1,6 +1,6 @@
 // The note and ignore rules and the folder tree an account picks from, on a fictional vault listing.
 import { describe, expect, it } from "vitest";
-import { buildFolderTree, isNotePath, type FolderNode } from "./folder-tree.ts";
+import { MAX_FOLDER_DEPTH, buildFolderTree, isNotePath, type FolderNode } from "./folder-tree.ts";
 
 function files(...paths: string[]) {
   return paths.map((path) => ({ path }));
@@ -63,5 +63,20 @@ describe("the folder tree", () => {
     expect(buildFolderTree([])).toEqual({ folders: [], topLevelNoteCount: 0, paths: new Set() });
     const onlyTop = buildFolderTree(files("Inbox.md", "img/a.png"));
     expect([onlyTop.folders, onlyTop.topLevelNoteCount]).toEqual([[], 1]);
+  });
+});
+
+describe("a listing made to exhaust the tree", () => {
+  it("lists a very deep path down to the depth limit, in one pass", () => {
+    const startedAt = performance.now();
+    const tree = buildFolderTree([{ path: `${"a/".repeat(20_000)}Deep.md` }]);
+    expect(performance.now() - startedAt).toBeLessThan(1_000);
+    expect(tree.paths.size).toBe(MAX_FOLDER_DEPTH);
+    expect(tree.folders[0]?.noteCount).toBe(1);
+  });
+
+  it("stops at the folder limit", () => {
+    const files = Array.from({ length: 20_005 }, (_, item) => ({ path: `Folder ${String(item)}/Note.md` }));
+    expect(buildFolderTree(files).paths.size).toBe(20_000);
   });
 });

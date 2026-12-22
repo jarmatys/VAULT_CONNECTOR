@@ -2,6 +2,7 @@
 // characters, a paragraph longer than the hard limit cut at a space. Each passage keeps the heading path it sits
 // under, so a hit can say where in the note it is, and so the embedding of a short passage still knows its topic.
 // Frontmatter is left out: it is metadata, not the note's text.
+import { cutText } from "../toc/cut-text.ts";
 import { readHeading, type Heading } from "../toc/heading.ts";
 
 export interface Passage {
@@ -26,11 +27,14 @@ const DEFAULT_PASSAGE_LIMITS: PassageLimits = { targetChars: 1_000, maxChars: 1_
 /** The `heading` column's limit: a longer heading path is cut, never refused. */
 const MAX_HEADING_LENGTH = 2_000;
 
+/** A title in a heading path is cut to this, so a note of many headings under long ones stays small in memory. */
+const MAX_PATH_TITLE_LENGTH = 500;
+
 const FENCE = /^\s*(```|~~~)/;
 
 interface Section {
   readonly heading: string;
-  readonly lines: string[];
+  readonly lines: readonly string[];
 }
 
 /** Splits a note's Markdown into passages. A note with no text gives none. */
@@ -69,22 +73,25 @@ function stripFrontmatter(markdown: string): string {
   return after === -1 ? "" : text.slice(after + 1);
 }
 
-function readSections(text: string): Section[] {
-  const sections: Section[] = [{ heading: "", lines: [] }];
+/** The sections with text, one at a time: the caller stops at its passage cap, however many headings follow. */
+function* readSections(text: string): Generator<Section> {
   const path: Heading[] = [];
+  let lines: string[] = [];
+  const toSection = (): Section => ({ heading: cutText(path.map((entry) => entry.title).join(" > "), MAX_HEADING_LENGTH), lines });
   let inFence = false;
   for (const line of text.split("\n")) {
     if (FENCE.test(line)) inFence = !inFence;
     const heading = inFence ? null : readHeading(line);
     if (heading === null) {
-      sections[sections.length - 1]?.lines.push(line);
+      lines.push(line);
       continue;
     }
+    if (lines.length > 0) yield toSection();
+    lines = [];
     while (path.length > 0 && (path[path.length - 1]?.level ?? 0) >= heading.level) path.pop();
-    path.push(heading);
-    sections.push({ heading: path.map((entry) => entry.title).join(" > ").slice(0, MAX_HEADING_LENGTH), lines: [] });
+    path.push({ level: heading.level, title: cutText(heading.title, MAX_PATH_TITLE_LENGTH) });
   }
-  return sections;
+  if (lines.length > 0) yield toSection();
 }
 
 function readParagraphs(lines: readonly string[]): string[] {
@@ -121,7 +128,7 @@ function cutLong(text: string, maxChars: number): string[] {
   let rest = text;
   while (rest.length > maxChars) {
     const space = rest.lastIndexOf(" ", maxChars);
-    const cut = space > maxChars / 2 ? space : maxChars;
+    const cut = space > maxChars / 2 ? space : cutText(rest, maxChars).length;
     pieces.push(rest.slice(0, cut).trimEnd());
     rest = rest.slice(cut).trimStart();
   }

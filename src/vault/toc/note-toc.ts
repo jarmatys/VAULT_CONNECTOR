@@ -54,10 +54,11 @@ function parseFrontmatter(block: string): Map<string, FrontmatterValue> {
   const values = new Map<string, FrontmatterValue>();
   const lines = block.split("\n");
   for (let index = 0; index < lines.length; index += 1) {
-    const match = /^([A-Za-z][\w-]*)\s*:\s*(.*)$/.exec(lines[index] ?? "");
+    const line = lines[index] ?? "";
+    const match = /^([A-Za-z][\w-]*)\s*:/.exec(line);
     if (match === null) continue;
     const key = (match[1] ?? "").toLowerCase();
-    const rest = (match[2] ?? "").trim();
+    const rest = line.slice(match[0].length).trim();
     if (rest !== "") {
       values.set(key, rest.startsWith("[") && rest.endsWith("]") ? splitInline(rest.slice(1, -1)) : unquote(rest));
       continue;

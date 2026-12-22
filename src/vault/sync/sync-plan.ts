@@ -6,7 +6,6 @@
 // and the summed size within the storage cap; the notes that do not fit are neither copied nor indexed.
 import type { NoteCaps } from "../limits/account-limits.ts";
 import { isNotePath } from "../folders/folder-tree.ts";
-import { isUnderFolder } from "../folders/shared-folders.ts";
 import type { SourceFile } from "../sources/source.ts";
 
 /** The largest note copied (1 MiB); a larger one is skipped and counted, never an error (FR-7). */
@@ -47,8 +46,9 @@ export function planSync(input: PlanSyncInput): SyncPlan {
   const shared = new Map<string, SourceFile>();
   let skippedTooLarge = 0;
   let skippedNotNote = 0;
+  const isPicked = createPickCheck(input.picks);
   for (const file of input.files) {
-    if (!input.picks.some((folder) => isUnderFolder(file.path, folder))) continue;
+    if (!isPicked(file.path)) continue;
     if (!isNotePath(file.path) || !isStorablePath(file.path)) {
       if (!isHidden(file.path)) skippedNotNote += 1;
       continue;
@@ -66,6 +66,21 @@ export function planSync(input: PlanSyncInput): SyncPlan {
     .sort((left, right) => compare(left.path, right.path));
   const removals = [...input.copies.keys()].filter((path) => !shared.has(path)).sort(compare);
   return { copies, removals, skippedTooLarge, skippedNotNote, skippedOverLimit };
+}
+
+/**
+ * Whether a path lies in a picked folder (`isUnderFolder` for any of them), by looking its own folders up among the
+ * picks: a large vault with many picks is not compared pair by pair.
+ */
+function createPickCheck(picks: readonly string[]): (path: string) => boolean {
+  const picked = new Set(picks);
+  const longest = picks.reduce((length, pick) => Math.max(length, pick.length), 0);
+  return (path) => {
+    for (let slash = path.indexOf("/"); slash !== -1 && slash <= longest; slash = path.indexOf("/", slash + 1)) {
+      if (picked.has(path.slice(0, slash))) return true;
+    }
+    return false;
+  };
 }
 
 /** Drops from `shared` the notes over the caps (existing copies first, then by path) and answers how many it dropped. */

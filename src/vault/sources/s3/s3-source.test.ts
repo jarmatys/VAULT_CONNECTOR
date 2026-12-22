@@ -53,6 +53,14 @@ describe("the S3 adapter", () => {
     expect(listing.ok && listing.value.files.map((file) => file.path)).toEqual(["Notes/Plan.md"]);
   });
 
+  it("leaves out an object whose key is longer than S3 allows", async () => {
+    const { s3, open } = setUp("vault");
+    s3.put(`vault/${"long/".repeat(300)}Deep.md`, "deep");
+    s3.put("vault/Notes/Plan.md", "# Plan");
+    const listing = await open().listTree();
+    expect(listing.ok && listing.value.files.map((file) => file.path)).toEqual(["Notes/Plan.md"]);
+  });
+
   it("follows continuation tokens across pages and shares one listing between cursor and tree", async () => {
     const { s3, open } = setUp("vault");
     for (let index = 0; index < 2500; index += 1) s3.put(`vault/Notes/${String(index).padStart(4, "0")}.md`, `# ${String(index)}`);
@@ -184,6 +192,14 @@ describe("the S3 adapter", () => {
       const listing = await source.listTree();
       expect(!listing.ok && listing.error).toBe("source.too_large");
       expect(countPages()).toBe(100);
+    });
+
+    it("stops once the names it lists fill the memory they may take, and keeps none that no store allows", async () => {
+      const key = `vault/${"long/".repeat(200_000)}a.md`;
+      const { source, countPages } = endless(`<Contents><Key>${key}</Key><ETag>e</ETag><Size>1</Size></Contents>`);
+      const listing = await source.listTree();
+      expect(!listing.ok && listing.error).toBe("source.too_large");
+      expect(countPages()).toBe(17);
     });
 
     it("stops after a minute of slow pages", async () => {
