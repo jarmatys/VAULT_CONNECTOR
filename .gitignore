@@ -16,5 +16,6 @@ playwright-report/
 /measure-results/
 /onboarding-report.json
 /measurements.md
-# Database backups made as docs/self-hosting.md says: accounts and note text.
+# Database backups made as docs/self-hosting.md says: accounts and note text. And the key that opens the backups.
 *.dump
+*.key

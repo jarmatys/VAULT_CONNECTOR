@@ -253,7 +253,7 @@ describe("exporting an account", () => {
       copiedNotes: { path: string; indexedAt: string | null }[];
       syncRuns: { status: string }[];
     };
-    expect(vaultPart.source).toMatchObject({ kind: "github", status: "connected", repository: "example/vault-1", branch: "main" });
+    expect(vaultPart.source).toMatchObject({ kind: "github", status: "connected", repository: "example/vault-1", branch: "main", githubUserId: 1001 });
     expect(vaultPart.sharedFolders.map(({ path }) => path)).toEqual(["Work"]);
     expect(vaultPart.copiedNotes.map(({ path }) => path)).toEqual(["Work/Clients/Acme.md", "Work/Plan.md"]);
     expect(vaultPart.copiedNotes.every(({ indexedAt }) => indexedAt !== null)).toBe(true);

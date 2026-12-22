@@ -132,7 +132,7 @@ export const en = {
     disconnectedLine: "{source}: {reason}",
     disconnectedTitle: "Disconnected",
     disconnectedBody:
-      "GitHub no longer lets us read this repository: the App was removed, suspended or no longer has the repository, or your GitHub account can no longer read it. Connect it again to carry on. If GitHub does not bring you back here, uninstall the App in your GitHub settings first.",
+      "GitHub no longer lets us read this repository: the App was removed, suspended or no longer has the repository, or your GitHub account can no longer read it. A vault connected before that was checked has to be connected once more. Connect it again to carry on. If GitHub does not bring you back here, uninstall the App in your GitHub settings first.",
     reconnectAction: "Connect again",
     disconnectAction: "Disconnect",
     disconnectNote: "Disconnecting forgets the repository here. To revoke the access on GitHub too, uninstall the App in your GitHub settings.",

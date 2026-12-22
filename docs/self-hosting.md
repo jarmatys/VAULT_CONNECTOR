@@ -159,6 +159,8 @@ SOFTURE_BUILD_COMMIT=$(git rev-parse HEAD) docker compose up -d --build --wait
 The new image is built (`SOFTURE_BUILD_COMMIT` lets `GET /api/health/build` name the commit it runs), `migrate` applies the new migrations before the app and the worker restart, and the old
 containers are replaced. Migrations only move forward: to go back to an older version, restore a backup taken before
 the update. Read the release notes before a jump over several releases.
+A GitHub vault connected before migration `0011_add_github_reader` shows as disconnected after the update: connect it once
+more in the panel, so that the instance knows whose access to check. The picked folders stay.
 
 ## Backups
 

@@ -54,7 +54,7 @@ SOFTURE/AI's action and workflows are pinned to the commit of the release tag `d
 ## Backups
 
 `backup.yml` dumps the Neon database with `pg_dump` (Postgres 17), encrypts the dump with age to a public key, uploads it
-with a write-only token to an R2 bucket in the EU jurisdiction and records the run in `backup.runs` (the `backup()`
+with a token of that bucket only to an R2 bucket in the EU jurisdiction and records the run in `backup.runs` (the `backup()`
 module in `softure.config.ts`). `backup-verify.yml` downloads the newest copy with a read-only token, decrypts it with
 the private key, restores it into a Postgres with pgvector on the runner, runs the schema guard against the migrations
 of `master` and drops it; a copy older than 26 hours fails the run.
@@ -82,7 +82,7 @@ Restore after a loss: `@softure-ai/backup`'s README, sections "Restore and verif
 | `BACKUP_S3_BUCKET` | variable | The backup bucket's name. |
 | `BACKUP_S3_PREFIX` | variable | The key prefix, e.g. `vaultconnector`. |
 | `BACKUP_AGE_RECIPIENT` | variable | The age public key (`age1…`). |
-| `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | secrets | The write-only R2 token (Object Write on the backup bucket only). |
+| `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | secrets | The R2 token that uploads the backups (Object Read & Write, on the backup bucket only; R2 has no write-only token, so the age encryption and the bucket's object lock are what protect the copies). |
 
 The Worker's own values are secrets of the same environment, uploaded with each version (`wrangler deploy
 --secrets-file`); `env.production.secrets.required` of `wrangler.jsonc` makes a deploy without one fail. The sender and
@@ -142,7 +142,7 @@ owner's word for the first release.
    and sessions, shared folders and the sync would then work on old rows. A release refuses a configuration that caches.
 4. **Backup storage.** An R2 bucket with the EU jurisdiction, with an object lock of 30 days and a lifecycle rule
    that deletes objects after 31 days (`npx --package=@softure-ai/backup softure-backup lifecycle --app=vaultconnector --days=31` prints the rule). Two R2 API tokens scoped to
-   that bucket: write-only (Object Write) for `production`, read-only (Object Read) for `backup-verify`.
+   that bucket: Object Read & Write for `production`, Object Read only for `backup-verify`.
 5. **Age key pair.** `age-keygen -o vaultconnector-backup.key` on the owner's machine; the public key (`age1…`) is
    `BACKUP_AGE_RECIPIENT`, the file's secret line is `BACKUP_AGE_IDENTITY`. Keep the file offline as well: without it
    no copy can be restored.

@@ -24,7 +24,7 @@ export interface VaultUserData {
 }
 
 export type ExportedSource =
-  | (ExportedSourceBase & { readonly kind: "github"; readonly repository: string; readonly branch: string })
+  | (ExportedSourceBase & { readonly kind: "github"; readonly repository: string; readonly branch: string; readonly githubUserId: number | null })
   | (ExportedSourceBase & { readonly kind: "s3"; readonly endpoint: string; readonly region: string; readonly bucket: string; readonly prefix: string })
   | (ExportedSourceBase & { readonly kind: "dropbox"; readonly folder: string })
   | (ExportedSourceBase & { readonly kind: "headless-sync"; readonly vaultName: string; readonly encryption: string });
@@ -68,7 +68,7 @@ export async function exportVaultUserData(context: ModuleContext, userId: string
   const db = context.db as Queryable;
   const [source, folders, notes, runs, indexState] = await Promise.all([
     db.execute<SourceRow>(sql`
-      SELECT kind, status, repository_full_name, default_branch, s3_endpoint, s3_region, s3_bucket, s3_prefix, dropbox_folder,
+      SELECT kind, status, repository_full_name, default_branch, github_user_id, s3_endpoint, s3_region, s3_bucket, s3_prefix, dropbox_folder,
         headless_vault_name, headless_encryption, connected_at, checked_at, disconnected_at
       FROM vault.sources WHERE user_id = ${userId}`),
     db.execute<{ path: string; picked_at: Timestamp }>(sql`
@@ -167,6 +167,7 @@ type SourceRow = {
   readonly status: string;
   readonly repository_full_name: string | null;
   readonly default_branch: string | null;
+  readonly github_user_id: string | number | null;
   readonly s3_endpoint: string | null;
   readonly s3_region: string | null;
   readonly s3_bucket: string | null;
@@ -197,14 +198,14 @@ function toExportedSource(row: SourceRow): ExportedSource {
     disconnectedAt: row.disconnected_at === null ? null : toIso(row.disconnected_at),
   };
   // The key pair, the Dropbox refresh token and the sync session with its vault key (all sealed), the Dropbox account
-  // id, the sync vault's id, host and salt, and the GitHub installation's and person's ids are left out: secrets and internal ids,
-  // not the account's data.
+  // id, the sync vault's id, host and salt, and the GitHub installation's id are left out: secrets and
+  // internal ids, not the account's data.
   if (row.kind === "s3") {
     return { ...base, kind: "s3", endpoint: row.s3_endpoint ?? "", region: row.s3_region ?? "", bucket: row.s3_bucket ?? "", prefix: row.s3_prefix ?? "" };
   }
   if (row.kind === "dropbox") return { ...base, kind: "dropbox", folder: row.dropbox_folder ?? "" };
   if (row.kind === "headless-sync") return { ...base, kind: "headless-sync", vaultName: row.headless_vault_name ?? "", encryption: row.headless_encryption ?? "" };
-  return { ...base, kind: "github", repository: row.repository_full_name ?? "", branch: row.default_branch ?? "" };
+  return { ...base, kind: "github", repository: row.repository_full_name ?? "", branch: row.default_branch ?? "", githubUserId: row.github_user_id === null ? null : Number(row.github_user_id) };
 }
 
 function toIso(value: Timestamp): string {
