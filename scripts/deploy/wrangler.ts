@@ -3,6 +3,8 @@
 // Hyperdrive configuration: this wrapper fills APP_DOMAIN and HYPERDRIVE_ID from the environment into a copy of
 // wrangler.jsonc (`.wrangler.deploy.jsonc`, ignored by git) and runs wrangler with that copy.
 //
+// Before a deploy it reads the Hyperdrive configuration and refuses one that caches reads (findHyperdriveProblem).
+//
 // With WRANGLER_DRY_RUN=1 nothing reaches Cloudflare (the Workers job of .github/workflows/e2e.yml): `deploy` checks that the
 // secrets file holds every name `secrets.required` asks for (a dry run of wrangler does not) and bundles the Worker
 // with `--dry-run`; `rollback` only says what it would do.
@@ -181,6 +183,24 @@ export function planWranglerCall(options: PlanOptions): WranglerPlan {
   return { kind: "run", args: [...bundleArgs, "--dry-run", "--outdir", options.outdir], dryRunDeploy: true };
 }
 
+/**
+ * Why a Hyperdrive configuration, as `wrangler hyperdrive get` prints it, may not serve the application; null when it
+ * may. Hyperdrive caches reads for a minute by default and no write clears them: sessions, shared folders and the sync's
+ * own state would then be read as they were.
+ */
+export function findHyperdriveProblem(output: string): string | null {
+  const start = output.indexOf("{");
+  const end = output.lastIndexOf("}");
+  let config: Record<string, unknown> = {};
+  try {
+    config = asRecord(JSON.parse(output.slice(start, end + 1)) as unknown);
+  } catch {
+    return "the Hyperdrive configuration could not be read: give CLOUDFLARE_API_TOKEN the permission \"Hyperdrive: Read\" and check HYPERDRIVE_ID";
+  }
+  if (asRecord(config.caching).disabled === true) return null;
+  return "the Hyperdrive configuration caches reads, which would serve stale sessions and shared folders: run `npx wrangler hyperdrive update <HYPERDRIVE_ID> --caching-disabled`";
+}
+
 function main(argv: readonly string[], env: Environment): number {
   const values = readDeployValues(env);
   if (!values.ok) return fail(values.error);
@@ -203,6 +223,11 @@ function main(argv: readonly string[], env: Environment): number {
     if (plan.kind === "print") {
       console.log(plan.line);
       return 0;
+    }
+    if (argv[0] === "deploy" && !plan.dryRunDeploy) {
+      const hyperdrive = spawnSync("npx", ["wrangler", "hyperdrive", "get", values.value.hyperdriveId], { cwd: root, encoding: "utf8", env: process.env });
+      const problem = findHyperdriveProblem(hyperdrive.stdout);
+      if (problem !== null) return fail(problem);
     }
     const result = spawnSync("npx", ["wrangler", ...plan.args], { cwd: root, stdio: "inherit", env: process.env });
     const status = result.status ?? 1;

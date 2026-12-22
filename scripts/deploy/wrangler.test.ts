@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   dropFlag,
+  findHyperdriveProblem,
   findMissingSecrets,
   parseJsonc,
   planWranglerCall,
@@ -202,5 +203,26 @@ describe("planWranglerCall", () => {
       line: "dry run: would run wrangler rollback --env production on /app/.wrangler.deploy.jsonc",
     });
     expect(plan({ dryRun: true, args: ["secret", "put", "X"] }).kind).toBe("refuse");
+  });
+});
+
+describe("findHyperdriveProblem", () => {
+  const print = (caching: unknown) => ` wrangler 4.164.0\n${JSON.stringify({ id: VALUES.hyperdriveId, name: "vaultconnector", caching }, null, 2)}\n`;
+
+  it("accepts only a configuration that says caching is disabled", () => {
+    expect(findHyperdriveProblem(print({ disabled: true }))).toBeNull();
+    for (const caching of [{ disabled: false }, { max_age: 60, stale_while_revalidate: 15 }, undefined]) {
+      expect(findHyperdriveProblem(print(caching))).toContain("--caching-disabled");
+    }
+  });
+
+  it("refuses a configuration that could not be read, naming the permission", () => {
+    for (const output of ["", "Authentication error [code: 10000]", "{ broken"]) expect(findHyperdriveProblem(output)).toContain("Hyperdrive: Read");
+  });
+
+  it("matches the command the deployment guide gives", () => {
+    const guide = readFileSync(join(ROOT, "docs/deployment.md"), "utf8");
+    expect(guide).toMatch(/hyperdrive create vaultconnector [^`]*--caching-disabled/);
+    expect(guide).toContain('"Hyperdrive: Read"');
   });
 });

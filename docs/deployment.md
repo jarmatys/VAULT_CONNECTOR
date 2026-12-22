@@ -75,7 +75,7 @@ Restore after a loss: `@softure-ai/backup`'s README, sections "Restore and verif
 | `APP_DOMAIN` | variable | The bare host the Worker serves, e.g. the product's domain (no scheme, no path). |
 | `HYPERDRIVE_ID` | variable | The id of the Hyperdrive configuration (32 hex characters). |
 | `CLOUDFLARE_ACCOUNT_ID` | variable | The Cloudflare account id (32 hex characters). |
-| `CLOUDFLARE_API_TOKEN` | secret | A token with "Workers Scripts: Edit" and "Workers AI: Read" on the account and "Workers Routes: Edit" plus "DNS: Edit" on the zone (the custom domain). |
+| `CLOUDFLARE_API_TOKEN` | secret | A token with "Workers Scripts: Edit", "Workers AI: Read" and "Hyperdrive: Read" on the account and "Workers Routes: Edit" plus "DNS: Edit" on the zone (the custom domain). |
 | `MIGRATE_DATABASE_URL` | secret | The direct (not pooled) Postgres URL of the migrator role, `sslmode=require`. Used on the runner only. |
 | `BACKUP_S3_ENDPOINT` | variable | The R2 S3 endpoint of the EU jurisdiction (`https://<account>.eu.r2.cloudflarestorage.com`). |
 | `BACKUP_S3_REGION` | variable | `auto`. |
@@ -137,7 +137,9 @@ owner's word for the first release.
    the self-hosted stack (usage and rows on the schemas, default privileges for tables the migrator creates later, the
    migrations ledger read-only). The Worker never connects as the migrator.
 3. **Hyperdrive.** Read the app role's URL without leaving it in the shell's history (`read -rs APP_ROLE_URL`), then `npx wrangler
-   hyperdrive create vaultconnector --connection-string="$APP_ROLE_URL"` with the account's token; put the printed id into `HYPERDRIVE_ID`.
+   hyperdrive create vaultconnector --connection-string="$APP_ROLE_URL" --caching-disabled` with the account's token; put the printed id into `HYPERDRIVE_ID`.
+   Caching must be off: by default Hyperdrive answers a repeated read from its cache for a minute, writes do not clear it,
+   and sessions, shared folders and the sync would then work on old rows. A release refuses a configuration that caches.
 4. **Backup storage.** An R2 bucket with the EU jurisdiction, with an object lock of 30 days and a lifecycle rule
    that deletes objects after 31 days (`npx --package=@softure-ai/backup softure-backup lifecycle` prints the rule). Two R2 API tokens scoped to
    that bucket: write-only (Object Write) for `production`, read-only (Object Read) for `backup-verify`.
