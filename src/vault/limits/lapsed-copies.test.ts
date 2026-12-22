@@ -121,6 +121,19 @@ describe("an account whose access ended", () => {
     expect(storage.objects().size).toBe(0);
   });
 
+  it("keeps the notes copied again after a purge when the queued erasure runs later", async () => {
+    await copyDuringTrial();
+    clock.set(PAST_GRACE);
+    await purgeLapsedAccounts(ctx, { readKeySecret: () => SECRET, env: LIMITED });
+    expect((await grantPlanManually(ctx, { userId, planId: "monthly", adminId: null })).ok).toBe(true);
+    await sync();
+    expect(await listNotes(database.db, userId)).toHaveLength(3);
+    clock.advance((ERASE_DELAY_SECONDS + 1) * 1000);
+    await runDueJobs(ctx, { handlers: createVaultEraseJobHandlers({ storage }), queues: [VAULT_ERASE_QUEUE], random: () => 0 });
+    expect(storage.objects().size).toBe(3);
+    expect(await listQueuedErasures(database.db, { limit: 10 })).toEqual([]);
+  });
+
   it("gets nothing copied back by a sync while its access stays over", async () => {
     await copyDuringTrial();
     clock.set(PAST_GRACE);

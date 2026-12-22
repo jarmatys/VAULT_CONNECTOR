@@ -5,12 +5,13 @@
 import type { Clock, ErrorCode } from "@softure-ai/core";
 import type { Queryable } from "@softure-ai/db";
 import type { FileStorage } from "@softure-ai/files";
+import { keepObject } from "../erase/erase-jobs.ts";
 import { isPathShared, listSharedFolders } from "../folders/shared-folders.ts";
 import { NO_CAPS, type NoteCaps } from "../limits/account-limits.ts";
 import type { SourceErrorCode, VaultSource } from "../sources/source.ts";
 import type { SourceOpener, SourceOpenErrorCode } from "../sources/open-source.ts";
 import { findSource, recordSourceCheck, type StoredSource } from "../sources/store.ts";
-import { createAccountNoteStorage, type AccountNoteStorage } from "../storage/note-storage.ts";
+import { createAccountNoteStorage, getNoteKey, type AccountNoteStorage } from "../storage/note-storage.ts";
 import { decodeNoteText } from "../toc/note-text.ts";
 import { extractNoteToc } from "../toc/note-toc.ts";
 import { isEmptyPlan, MAX_NOTE_BYTES, planSync, type SyncPlan } from "./sync-plan.ts";
@@ -270,6 +271,7 @@ async function handleItem(
     return { kind: "done" };
   }
   const text = decodeNoteText(bytes.value).normalize("NFC");
+  await keepObject(ctx.db, getNoteKey(input.storage.prefix, item.path));
   await input.storage.putNote(item.path, bytes.value);
   await recordCopied(ctx.db, {
     userId: input.userId,
