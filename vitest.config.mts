@@ -9,6 +9,11 @@ const config: ViteUserConfig = mergeConfig(
     test: {
       environment: "node",
       include: ["src/**/*.test.ts", "src/**/*.test.tsx", "scripts/**/*.test.ts", "*.test.ts"],
+      // A database test migrates its own PGlite in a hook, seconds of CPU on a busy machine (a parallel build, a small
+      // CI runner). The limits only end a hang, so they sit far above a slow start; vitest's defaults (10 s and 5 s)
+      // failed such runs at random.
+      hookTimeout: 60_000,
+      testTimeout: 30_000,
     },
   }),
 );

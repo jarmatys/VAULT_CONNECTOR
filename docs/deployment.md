@@ -105,7 +105,6 @@ the operator are not secret, but the public repository does not name them, so th
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Payment for the plans (VC-15) through Stripe Checkout, one payment per month or year: the account's secret key (a restricted key with Checkout Sessions write and Refunds write is enough) and the signing secret of the webhook endpoint `https://<APP_DOMAIN>/api/billing/webhook`, events `checkout.session.completed` and `charge.refunded`. The prices are set in `src/lib/plans.ts`: 5.00 EUR a month, 50.00 EUR a year. A self-hosted instance (`PLAN_LIMITS=unlimited`) takes no payment and needs neither. |
 | `OPERATOR_NAME`, `OPERATOR_CONTACT` | The operator the privacy policy and the terms name. |
 | `ALERTS_MAIL_TO` | Where the operator's alerts go by mail (failing syncs, failed jobs, late schedules, and their recovery). |
-| `ADMIN_EMAILS` | The accounts that may open `/admin/jobs` and `/admin/alerts` (comma-separated; register them first). |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` | The observability backend's OTLP endpoint and its `Authorization` header (Grafana Cloud: the stack's OTLP gateway and `Authorization=Basic <base64 of instance:token>`). The jobs heartbeat's silence rule reads these logs. |
 
 A later item that adds a Worker secret lists it in `env.production.secrets.required` of `wrangler.jsonc`, as
@@ -186,8 +185,12 @@ owner's word for the first release.
 11. **Backups on.** Set `PRODUCTION_LIVE=true`, run `backup` once by hand and, after it, `backup verify`; both green.
 12. **Alerts.** On the product's own Grafana Cloud stack create the contact point `VaultConnector operator` (the
     operator's mail), then apply the rules once the first release sends logs: `GRAFANA_URL=… GRAFANA_TOKEN=… npm run
-    grafana:alerts` prints the plan, `npm run grafana:alerts -- --commit` applies it. Register the accounts named in
-    `ADMIN_EMAILS`, open `/admin/jobs`, and send a test alert: `npx softure-alerts test` with the production values.
+    grafana:alerts` prints the plan, `npm run grafana:alerts -- --commit` applies it. Send a test alert:
+    `npx softure-alerts test` with the production values.
+    **The first admin.** Register the operator's account in the panel, then, with the production `DATABASE_URL` in the
+    environment, run `npm run grant-role -- --email=<address> --role=admin`: it shows the change and rolls back; add
+    `--commit` to store it, and open `/admin/jobs`. The hosted Worker takes no `ADMIN_EMAILS`: addresses are not
+    verified at registration, so whoever registered a listed address first would become the admin.
 
 13. **Claude directory submission (VC-17).** Upload `content/reviewer-vault/` as it is (its `.obsidian` folder
     included) to a bucket of its own (any S3-compatible store, an R2 bucket for example) with one read-only token.

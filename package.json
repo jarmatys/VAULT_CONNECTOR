@@ -28,6 +28,7 @@
     "reviewer": "node scripts/reviewer-account.ts",
     "docs:bundle": "node scripts/bundle-docs.ts",
     "worker": "node scripts/worker.ts",
+    "grant-role": "node scripts/grant-role.ts",
     "grafana:alerts": "softure-observability grafana apply --rules grafana/alert-rules.json"
   },
   "dependencies": {

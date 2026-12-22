@@ -2,7 +2,7 @@
 // config serves the OpenNext build in workerd through `wrangler dev`, with the Hyperdrive binding pointed at
 // DATABASE_URL. No Cloudflare account is needed. Only the app server differs from playwright.config.ts: a Worker shares
 // no disk with the test, so mail reaches the outbox file through the fake services' `/outbox` endpoint.
-import { defineConfig } from "@playwright/test";
+import { defineConfig, devices } from "@playwright/test";
 import base from "./playwright.config.ts";
 import { DROPBOX_TEST_ENV, FAKE_SERVICES_SERVER, GITHUB_TEST_ENV, HEADLESS_SYNC_TEST_ENV, MAIL_OUTBOX_URL, S3_TEST_ENV, STORAGE_TEST_ENV, STRIPE_TEST_ENV } from "./e2e/services.ts";
 import { APP_TEST_ENV } from "./e2e/support.ts";
@@ -35,6 +35,11 @@ function quoteForShell(value: string): string {
 
 export default defineConfig({
   ...base,
+  projects: [
+    ...(base.projects ?? []),
+    // The Cron Trigger's entry (worker.ts `scheduled`), which exists on Workers only: last, alone.
+    { name: "scheduled", testMatch: /\.workers\.spec\.ts$/, dependencies: ["serial"], use: { ...devices["Desktop Chrome"] } },
+  ],
   webServer: [
     FAKE_SERVICES_SERVER,
     {

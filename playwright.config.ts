@@ -26,7 +26,7 @@ export default defineConfig({
   },
   // Specs named *.serial.spec.ts change the whole app (closing registration), so they run after every other spec.
   projects: [
-    { name: "chromium", testIgnore: /\.serial\.spec\.ts$/, use: { ...devices["Desktop Chrome"] } },
+    { name: "chromium", testIgnore: /\.(serial|workers)\.spec\.ts$/, use: { ...devices["Desktop Chrome"] } },
     {
       name: "serial",
       testMatch: /\.serial\.spec\.ts$/,
