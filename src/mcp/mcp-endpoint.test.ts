@@ -14,9 +14,11 @@ import { saveVaultDescription } from "./profile/vault-description.ts";
 import { consumeUsage, grantPlanManually } from "@softure-ai/billing/server";
 import { METERS } from "../lib/plans.ts";
 import { createVaultServerFactory } from "./server.ts";
-import { createVaultFixture, PANEL_URL, type VaultFixture } from "./testing/vault-fixture.ts";
+import { createFakeEmbedder, createVaultFixture, PANEL_URL, type VaultFixture } from "./testing/vault-fixture.ts";
 import { defuseMarkers, UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "./untrusted.ts";
 import { VAULT_TOOL_NAMES } from "./catalog.ts";
+import { en } from "../messages/en.ts";
+import { recordFailedPlan } from "../vault/sync/sync-store.ts";
 
 const ORIGIN = config.appOrigin;
 const REDIRECT_URI = "https://assistant.example/oauth/callback";
@@ -365,6 +367,36 @@ describe("searching the shared notes", () => {
       isError: true,
       text: `No shared folder Personal. Search every shared folder by leaving \`folder\` out, or pick one of: ${UNTRUSTED_OPEN}\nWork\n${UNTRUSTED_CLOSE}`,
     });
+  });
+
+  it("asks the model for the query's vector outside any transaction, so a slow model holds no connection", async () => {
+    const answers: string[] = [];
+    const base = createFakeEmbedder();
+    Object.assign(fixture.readContext, {
+      embedder: {
+        ...base,
+        embedTexts: async (request: Parameters<typeof base.embedTexts>[0]) => {
+          // The test database has one connection: a query beside an open transaction would wait for its end.
+          const beside = fixture.database.db.execute(sql`SELECT 1`).then(() => "free");
+          answers.push(await Promise.race([beside, new Promise<string>((resolve) => setTimeout(resolve, 2_000, "held"))]));
+          return base.embedTexts(request);
+        },
+      },
+    });
+    const { accessToken } = await connectAssistant(aliceId);
+    const answer = await callTool(accessToken, "search_vault", { query: "notes" });
+    expect(answer.isError).toBe(false);
+    expect(answers).toEqual(["free"]);
+  });
+
+  it("says that the first copy failed instead of asking to wait for it", async () => {
+    const carolId = await fixture.createAccount("carol@example.com");
+    await fixture.connect(carolId, CAROL_VAULT);
+    await fixture.pick(carolId, ["\u017Bycie"]);
+    await recordFailedPlan(ctx.db, { userId: carolId, trigger: "picks", errorCode: "source.disconnected", now: fixture.clock.now() });
+    const { accessToken } = await connectAssistant(carolId);
+    const answer = await callTool(accessToken, "vault_index", {});
+    expect(answer.text).toBe(en.mcp.answers.firstSyncFailed.replace("{panelUrl}", PANEL_URL));
   });
 
   it("refuses a folder with a control character as one that is not shared", async () => {

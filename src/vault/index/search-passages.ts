@@ -35,6 +35,8 @@ export interface SearchPassagesInput {
    * passage of the account. Empty: nothing.
    */
   readonly folders?: readonly string[];
+  /** The query's vector from `embedQuery`, null when there is none; the model is then not called here. */
+  readonly queryVector?: readonly number[] | null;
 }
 
 export interface RankedPassages {
@@ -121,13 +123,21 @@ async function rankBySimilarity(db: Queryable, userId: string, foldedQuery: stri
   return result.rows;
 }
 
-/** The ranking by meaning; null without a model, for an empty query or when the embedding failed. */
-async function rankByMeaning(db: Queryable, input: SearchPassagesInput, scope: SQL): Promise<RankedRow[] | null> {
+/**
+ * The query's vector; null without a model, in keyword mode, for an empty query or when the embedding failed. A caller
+ * that ranks inside a transaction embeds first: a slow model must not hold a connection and its locks.
+ */
+export async function embedQuery(input: Pick<SearchPassagesInput, "userId" | "query" | "embedder" | "mode">): Promise<readonly number[] | null> {
   const query = input.query.trim();
-  if (input.embedder === null || query === "") return null;
+  if (input.embedder === null || input.mode === "keyword" || query === "") return null;
   const embedded = await input.embedder.embedTexts({ values: [query], attributes: { userId: input.userId } });
-  const vector = embedded.ok ? embedded.value.embeddings[0] : undefined;
-  if (vector === undefined) return null;
+  return embedded.ok ? (embedded.value.embeddings[0] ?? null) : null;
+}
+
+/** The ranking by meaning; null without a vector of the query. */
+async function rankByMeaning(db: Queryable, input: SearchPassagesInput, scope: SQL): Promise<RankedRow[] | null> {
+  const vector = input.queryVector === undefined ? await embedQuery(input) : input.queryVector;
+  if (vector === null) return null;
   const result = await db.execute<RankedRow>(sql`
     SELECT path, ordinal, heading, body FROM vault.passages
     WHERE user_id = ${input.userId} AND ${scope} AND embedding IS NOT NULL

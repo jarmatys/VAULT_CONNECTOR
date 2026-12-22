@@ -42,3 +42,5 @@ e4c9c57b2631c7a458434b88967e8f8f634493c2:e2e/services.ts:generic-api-key:84
 # matches; the second entry is the first wording of this comment, which quoted that line.
 01e4ab1abde7e2b75b41977c8728e15672b1ab7a:src/vault/sources/dropbox/link.ts:dropbox-api-token:15
 a9add39be15a58b27ff4adb362fad4a243c27316:.gitleaksignore:dropbox-api-token:41
+# The MCP test fixture's fictional key, first copied into the reviewer account tests; replaced by the shared constant later.
+df88c6790585cd9e020abd446da6a0222bb910be:src/reviewer/reviewer-account.test.ts:generic-api-key:69

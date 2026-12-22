@@ -167,7 +167,7 @@ export function isSourceCheckDue(source: StoredGithubSource, now: Date): boolean
 export function createAccountGithubSource(ctx: Pick<GithubLinkContext, "settings" | "fetch">, source: StoredGithubSource): VaultSource {
   const callOptions = ctx.fetch === undefined ? {} : { fetch: ctx.fetch };
   return createGithubSource({
-    repository: { fullName: source.repositoryFullName, branch: source.defaultBranch },
+    repository: { id: source.repositoryId, fullName: source.repositoryFullName, branch: source.defaultBranch },
     getToken: () => mintToken(ctx.settings, source, callOptions),
     ...callOptions,
   });

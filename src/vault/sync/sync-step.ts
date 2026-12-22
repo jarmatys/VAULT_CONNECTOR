@@ -24,6 +24,7 @@ import {
   findOpenRun,
   finishRun,
   hasItems,
+  hasNote,
   hasSyncRequest,
   listCopyVersions,
   recordCopied,
@@ -86,6 +87,18 @@ export type SyncStepResult =
 const DEFAULT_RETRY_SECONDS = 60;
 
 export async function runSyncStep(ctx: SyncContext, input: { readonly userId: string; readonly trigger: SyncTrigger }): Promise<SyncStepResult> {
+  // The next step is enqueued once this one has let the account go; taken earlier, it would find it busy and be lost.
+  let isContinued = false;
+  const continueSync = (): Promise<void> => {
+    isContinued = true;
+    return Promise.resolve();
+  };
+  const result = await runLeasedStep({ ...ctx, continueSync }, input);
+  if (isContinued) await ctx.continueSync(input.userId);
+  return result;
+}
+
+async function runLeasedStep(ctx: SyncContext, input: { readonly userId: string; readonly trigger: SyncTrigger }): Promise<SyncStepResult> {
   const limits = { ...DEFAULT_SYNC_LIMITS, ...ctx.limits };
   const storage = createAccountNoteStorage(ctx.storage, ctx.keySecret, input.userId);
   const source = await findSource(ctx.db, input.userId);
@@ -249,6 +262,7 @@ async function handleItem(
     return { kind: "done" };
   }
   if (!isPathShared(item.path, input.picks)) {
+    await removeUnrecordedCopy(ctx, input);
     await dropItem(ctx.db, { runId: run.id, path: item.path, reason: "gone" });
     return { kind: "done" };
   }
@@ -257,10 +271,12 @@ async function handleItem(
   const bytes = await input.reader.source.readFile({ path: item.path, version: item.version });
   if (!bytes.ok) {
     if (bytes.error === "source.not_found") {
+      await removeUnrecordedCopy(ctx, input);
       await dropItem(ctx.db, { runId: run.id, path: item.path, reason: "gone" });
       return { kind: "done" };
     }
     if (bytes.error === "source.too_large") {
+      await removeUnrecordedCopy(ctx, input);
       await dropItem(ctx.db, { runId: run.id, path: item.path, reason: "too_large" });
       return { kind: "done" };
     }
@@ -271,7 +287,9 @@ async function handleItem(
     return { kind: "done" };
   }
   const text = decodeNoteText(bytes.value).normalize("NFC");
-  await keepObject(ctx.db, getNoteKey(input.storage.prefix, item.path));
+  const isPlanned = await keepObject(ctx.db, { key: getNoteKey(input.storage.prefix, item.path), runId: run.id, path: item.path });
+  // The account was deleted or its copies purged while the note was read: nothing of it is written any more.
+  if (!isPlanned) return { kind: "done" };
   await input.storage.putNote(item.path, bytes.value);
   await recordCopied(ctx.db, {
     userId: input.userId,
@@ -281,6 +299,14 @@ async function handleItem(
     now: ctx.clock.now(),
   });
   return { kind: "done" };
+}
+
+/**
+ * Before an item is dropped: an earlier attempt may have written the note's object and ended before its row, and
+ * without a row nothing would ever erase it.
+ */
+async function removeUnrecordedCopy(ctx: SyncContext, input: { readonly userId: string; readonly storage: AccountNoteStorage; readonly item: SyncItem }): Promise<void> {
+  if (!(await hasNote(ctx.db, { userId: input.userId, path: input.item.path }))) await input.storage.deleteNote(input.item.path);
 }
 
 /** Copies left behind by a source the account removed: every one goes, with no source to read. */

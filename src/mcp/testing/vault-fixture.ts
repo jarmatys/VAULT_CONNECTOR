@@ -95,6 +95,7 @@ export async function createVaultFixture(now: Date = new Date("2026-11-17T12:00:
       for (;;) {
         const step = await runIndexStep(indexContext, { userId });
         if (step.kind === "idle") return;
+        if (step.kind === "busy") throw new Error("Indexing in the fixture failed: the account is not free");
         if (step.kind === "retry") throw new Error(`Indexing in the fixture failed: ${step.error}`);
       }
     },

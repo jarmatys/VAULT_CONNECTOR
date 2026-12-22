@@ -66,10 +66,14 @@ export function renderVaultIndex(notes: readonly StoredNote[], args: VaultIndexA
 
   const filter = args.filter?.trim() ?? "";
   if (filter !== "") {
-    const words = foldText(filter).split(/\s+/).filter((word) => word !== "");
-    const haystack = (note: StoredNote) => foldText([note.path, note.title, ...note.tags, ...note.aliases].join(" "));
-    const hits = notes.filter((note) => isInScope(note.path) && words.every((word) => haystack(note).includes(word))).sort(order);
-    const folders = [...stats.keys()].filter((path) => path !== "" && isInScope(`${path}/`) && words.every((word) => foldText(path).includes(word)));
+    const words = [...new Set(foldText(filter).split(/\s+/))].filter((word) => word !== "");
+    // Folded once per note or folder, not once per word: the filter is the assistant's, the vault may be large.
+    const matches = (text: string) => {
+      const folded = foldText(text);
+      return words.every((word) => folded.includes(word));
+    };
+    const hits = notes.filter((note) => isInScope(note.path) && matches([note.path, note.title, ...note.tags, ...note.aliases].join(" "))).sort(order);
+    const folders = [...stats.keys()].filter((path) => path !== "" && isInScope(`${path}/`) && matches(path));
     hints.push(formatMessage(copy.indexFilter, { notes: countNotes(hits.length), folders: countFolders(folders.length) }));
     if (folders.length > 0) lines.push(copy.indexMatchingFolders, ...folders.slice(0, MAX_MATCHING_FOLDERS).map((path) => folderLine(path, "- ")));
     if (hits.length > 0) lines.push(...(lines.length > scopeLines ? [""] : []), copy.indexMatchingNotes, ...hits.slice(0, limit).map(formatNoteLine));

@@ -1,5 +1,5 @@
 // The hit-rate harness of the search index: loads fixture notes straight into an account's copy (rows and stored
-// bytes, no source), indexes them with the given embedder until nothing is pending, and asks every query, counting a
+// bytes; a source row that nothing reads, since an index step holds its lease there), indexes them with the given embedder until nothing is pending, and asks every query, counting a
 // hit when the expected note is among the first `k` notes found. Used by the index tests (fake model) and by
 // `npm run index:hit-rate` (a real model from the environment).
 import { createTestClock, type Clock } from "@softure-ai/core";
@@ -10,6 +10,7 @@ import { sql } from "drizzle-orm";
 import { runIndexStep } from "../index/index-step.ts";
 import { searchPassages } from "../index/search-passages.ts";
 import { getNoteTitle } from "../index/split-into-passages.ts";
+import { findSource, saveGithubSource } from "../sources/store.ts";
 import { createAccountNoteStorage } from "../storage/note-storage.ts";
 import type { FixtureNote, FixtureQuery } from "./search-fixture.ts";
 
@@ -32,6 +33,8 @@ export interface HitRate {
 export async function loadAndIndexNotes(ctx: HitRateContext, userId: string, notes: readonly FixtureNote[]): Promise<void> {
   const clock = ctx.clock ?? createTestClock(new Date("2026-11-17T12:00:00Z"));
   const storage = createAccountNoteStorage(ctx.storage, ctx.keySecret, userId);
+  const repository = { id: 501, fullName: "example/fixture", defaultBranch: "main" };
+  if ((await findSource(ctx.db, userId)) === null) await saveGithubSource(ctx.db, { userId, installationId: 7, repository, now: clock.now() });
   for (const note of notes) {
     const bytes = new TextEncoder().encode(note.text);
     await storage.putNote(note.path, bytes);
@@ -45,6 +48,7 @@ export async function loadAndIndexNotes(ctx: HitRateContext, userId: string, not
       { userId },
     );
     if (result.kind === "idle") return;
+    if (result.kind === "busy") throw new Error("Indexing the fixture failed: the account is not free");
     if (result.kind === "retry") throw new Error(`Indexing the fixture failed: ${result.error}`);
   }
 }

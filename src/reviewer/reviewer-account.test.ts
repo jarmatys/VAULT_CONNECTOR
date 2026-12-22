@@ -17,7 +17,9 @@ import config from "../../softure.config.ts";
 import { listSharedFolders } from "../vault/folders/shared-folders.ts";
 import { readS3SourceSettings, type S3SourceSettings } from "../vault/settings.ts";
 import { createSourceOpener } from "../vault/sources/open-source.ts";
+import { KEY_SECRET } from "../mcp/testing/vault-fixture.ts";
 import { VAULT_SOURCE_KEYS_ENV } from "../vault/sources/s3/s3-credentials.ts";
+import { VAULT_STORAGE_DIR_ENV, VAULT_STORAGE_KEY_SECRET_ENV } from "../vault/storage/storage-settings.ts";
 import { createVaultSyncJobHandlers, VAULT_SYNC_QUEUE } from "../vault/sync/sync-jobs.ts";
 import { listNotes } from "../vault/sync/sync-store.ts";
 import { createVaultTestDatabase, type TestDatabase } from "../vault/testing/test-database.ts";
@@ -64,6 +66,9 @@ function listFixtureFiles(dir: string): string[] {
 beforeEach(async () => {
   // privacy keys the consents of the reviewer's address with it when it erases the account.
   vi.stubEnv(EMAIL_KEY_SECRET_ENV, "test-email-key-secret-0123456789abcdef");
+  // The note store's settings: the removal derives the copies' keys with them.
+  vi.stubEnv(VAULT_STORAGE_KEY_SECRET_ENV, KEY_SECRET);
+  vi.stubEnv(VAULT_STORAGE_DIR_ENV, "/nonexistent/vault-copies");
   database = await createVaultTestDatabase(config.modules);
   clock = createTestClock(NOW);
   s3 = createFakeS3({ bucket: VAULT.bucket, basePath: "/s3", ...KEYS });
@@ -170,6 +175,14 @@ describe("the reviewer account", () => {
     const result = await createReviewerAccount({ ...context(), fetch: empty.fetch }, { email: EMAIL, days: 14, vault: VAULT });
     expect(result).toEqual({ ok: false, error: "reviewer.vault_empty" });
     expect(await countUsers()).toBe(0);
+  });
+
+  it("removes nothing without the note store's settings, which the copies are erased by", async () => {
+    const created = await createReviewerAccount(context(), { email: EMAIL, days: 14, vault: VAULT });
+    expect(created.ok).toBe(true);
+    vi.stubEnv(VAULT_STORAGE_KEY_SECRET_ENV, "");
+    expect(await removeReviewerAccount({ db: database.db, clock, config }, EMAIL)).toEqual({ ok: false, error: "reviewer.store_unconfigured" });
+    expect(await countUsers()).toBe(1);
   });
 
   it("removes the account by its address, and answers not found for an unknown one", async () => {

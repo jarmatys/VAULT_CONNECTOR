@@ -31,6 +31,11 @@ export function isNotePath(path: string): boolean {
   return segments.slice(0, -1).every((segment) => segment !== "" && !segment.startsWith("."));
 }
 
+/** Folders below this level are not listed on their own: picking the one above shares them. */
+export const MAX_FOLDER_DEPTH = 32;
+/** Folders a tree lists at most; a vault a person keeps has far fewer, and the picker shows them all on one page. */
+const MAX_FOLDERS = 20_000;
+
 interface MutableNode {
   readonly path: string;
   readonly name: string;
@@ -42,18 +47,25 @@ interface MutableNode {
 export function buildFolderTree(files: readonly Pick<SourceFile, "path">[]): FolderTree {
   const root = new Map<string, MutableNode>();
   let topLevelNoteCount = 0;
+  let folderCount = 0;
   for (const file of files) {
     if (!isNotePath(file.path)) continue;
     const folders = file.path.split("/").slice(0, -1);
     if (folders.length === 0) topLevelNoteCount += 1;
     let level = root;
-    folders.forEach((name, index) => {
-      const path = folders.slice(0, index + 1).join("/");
-      const node = level.get(name) ?? { path, name, noteCount: 0, children: new Map<string, MutableNode>() };
-      level.set(name, node);
+    let parent = "";
+    for (const name of folders.slice(0, MAX_FOLDER_DEPTH)) {
+      let node = level.get(name);
+      if (node === undefined) {
+        if (folderCount >= MAX_FOLDERS) break;
+        folderCount += 1;
+        node = { path: parent === "" ? name : `${parent}/${name}`, name, noteCount: 0, children: new Map<string, MutableNode>() };
+        level.set(name, node);
+      }
       node.noteCount += 1;
+      parent = node.path;
       level = node.children;
-    });
+    }
   }
   const paths = new Set<string>();
   return { folders: freeze(root, paths), topLevelNoteCount, paths };

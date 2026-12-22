@@ -15,7 +15,7 @@ import { en } from "../messages/en.ts";
 import { isUnderFolder } from "../vault/folders/shared-folders.ts";
 import { getIndexProgress } from "../vault/index/index-store.ts";
 import { KEYWORD_ONLY_MODEL } from "../vault/index/index-step.ts";
-import { rankPassages, type PassageHit, type SearchMode } from "../vault/index/search-passages.ts";
+import { embedQuery, rankPassages, type PassageHit, type SearchMode } from "../vault/index/search-passages.ts";
 import { findSource, getSourceLabel } from "../vault/sources/store.ts";
 import { createAccountNoteStorage } from "../vault/storage/note-storage.ts";
 import { findLatestRun, findOpenRun } from "../vault/sync/sync-store.ts";
@@ -23,7 +23,7 @@ import { toMebibytes } from "../vault/limits/account-limits.ts";
 import { getPlanUsage } from "../vault/limits/plan-usage.ts";
 import { meterEmbedder } from "../vault/limits/embedding-spend.ts";
 import { explainEndedAccess } from "./access.ts";
-import { withSearchAllowance } from "./search-allowance.ts";
+import { getSearchUsage, withSearchAllowance, type SearchUsage } from "./search-allowance.ts";
 import { loadSharedNotes, matchFolder, normalizeFolder, resolveNotePath, type SharedNotes } from "./shared-notes.ts";
 import { wrapUntrusted } from "./untrusted.ts";
 import { formatMinute, renderVaultIndex } from "./vault-index.ts";
@@ -142,20 +142,25 @@ export function registerVaultTools(server: McpServer, input: { readonly userId: 
             return toolError(formatMessage(copy.searchFolderUnknown, { folder: requested, folders: wrapUntrusted(shared.folders.join(", ")) }));
           }
           const mode = args.mode ?? "hybrid";
-          const outcome = await withSearchAllowance({ db: ctx.db, clock: ctx.clock, config: ctx.config }, userId, (db) =>
+          const moduleContext = { db: ctx.db, clock: ctx.clock, config: ctx.config };
+          const usage = await getSearchUsage(moduleContext, userId);
+          if (usage.limit !== null && usage.used >= usage.limit) return refuseSearch(usage);
+          // Before the counting transaction, which locks the account's usage row: the model may take long to answer. The
+          // call records its tokens against the account (VC-14), whatever becomes of the search.
+          const embedder = ctx.embedder === null ? null : meterEmbedder(ctx.embedder, moduleContext, "search");
+          const queryVector = await embedQuery({ userId, query: args.query, embedder, mode });
+          const outcome = await withSearchAllowance(moduleContext, userId, (db) =>
             rankPassages(db, {
               userId,
               query: args.query,
-              // The query's embedding records its tokens against the account (VC-14), in the search's transaction.
-              embedder: ctx.embedder === null ? null : meterEmbedder(ctx.embedder, { db, clock: ctx.clock, config: ctx.config }, "search"),
+              embedder,
+              queryVector,
               mode,
               folders: folder === null || folder === "" ? shared.folders : [folder],
               limit: args.max_results ?? DEFAULT_SEARCH_RESULTS,
             }),
           );
-          if (outcome.kind === "refused") {
-            return toolError(formatMessage(copy.searchAllowanceUsed, { limit: outcome.usage.limit ?? 0, resetsAt: formatMinute(outcome.usage.resetsAt) }));
-          }
+          if (outcome.kind === "refused") return refuseSearch(outcome.usage);
           const progress = await getIndexProgress(ctx.db, { userId, model: ctx.embedder?.modelId ?? KEYWORD_ONLY_MODEL });
           return toolResult(
             renderSearchAnswer({
@@ -178,6 +183,11 @@ export function registerVaultTools(server: McpServer, input: { readonly userId: 
     { title: tools.vaultStatus.title, description: tools.vaultStatus.description, annotations: { title: tools.vaultStatus.title, ...READ_ONLY }, _meta: OAUTH_READ },
     () => withToolErrors(async () => toolResult(await describeStatus(await getContext(), userId)), { label: "vault_status" }),
   );
+}
+
+/** The answer once the month's searches are used. */
+function refuseSearch(usage: SearchUsage) {
+  return toolError(formatMessage(copy.searchAllowanceUsed, { limit: usage.limit ?? 0, resetsAt: formatMinute(usage.resetsAt) }));
 }
 
 /** The note's text, cut at the limit (by characters, never inside one) with a line saying so. */
@@ -278,7 +288,9 @@ async function explainEmpty(ctx: VaultReadContext, userId: string, shared: Share
   if (shared.notes.length > 0) return null;
   if ((await findSource(ctx.db, userId)) === null) return formatMessage(copy.noSource, { panelUrl: ctx.panelUrl });
   if (shared.folders.length === 0) return formatMessage(copy.noPicks, { panelUrl: ctx.panelUrl });
-  if ((await findLatestRun(ctx.db, userId))?.status !== "succeeded") return copy.firstSync;
+  const latest = await findLatestRun(ctx.db, userId);
+  if (latest?.status === "failed") return formatMessage(copy.firstSyncFailed, { panelUrl: ctx.panelUrl });
+  if (latest?.status !== "succeeded") return copy.firstSync;
   return null;
 }
 

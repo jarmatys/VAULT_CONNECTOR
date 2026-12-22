@@ -19,6 +19,12 @@ const DEFAULT_MAX_FILE_BYTES = 25 * 1024 * 1024;
 const PAGE_SIZE = 1000;
 /** Pages read per full page the object cap allows: room for a store that answers short pages, never an endless listing. */
 const SHORT_PAGE_ALLOWANCE = 2;
+/** S3's own limit of a key, in bytes; an object with a longer one is no file of a vault. */
+const MAX_KEY_BYTES = 1024;
+/** The version column's limit; an ETag is far shorter. */
+const MAX_ETAG_LENGTH = 200;
+/** What the names and versions of one listing may hold together: ample for the object cap, far below an isolate's memory. */
+const MAX_LISTING_CHARS = 16 * 1024 * 1024;
 /** A whole listing ends within this long, however slowly the endpoint answers each page. */
 const MAX_LISTING_MS = 60_000;
 /** A listing page is XML of at most ~1 000 entries; 4 MB is ample. */
@@ -85,6 +91,7 @@ export function createS3Source(options: S3SourceOptions): VaultSource & { readon
     const maxPages = Math.ceil(maxObjects / PAGE_SIZE) * SHORT_PAGE_ALLOWANCE;
     const startedAt = now().getTime();
     let listed = 0;
+    let listedChars = 0;
     let pages = 0;
     let token: string | null = null;
     do {
@@ -95,6 +102,9 @@ export function createS3Source(options: S3SourceOptions): VaultSource & { readon
       pages += 1;
       listed += page.value.objects.length;
       for (const object of page.value.objects) {
+        listedChars += object.key.length + object.etag.length;
+        if (listedChars > MAX_LISTING_CHARS) return toSourceFailure("source.too_large");
+        if (object.key.length > MAX_KEY_BYTES || Buffer.byteLength(object.key) > MAX_KEY_BYTES || object.etag.length > MAX_ETAG_LENGTH) continue;
         // Folder markers (`Notes/`) and keys outside the prefix are not files of the vault.
         if (!object.key.startsWith(keyPrefix) || object.key.endsWith("/")) continue;
         files.push({ path: object.key.slice(keyPrefix.length), version: object.etag, size: object.size });

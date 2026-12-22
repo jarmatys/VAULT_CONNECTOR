@@ -53,6 +53,14 @@ describe("renderVaultIndex", () => {
     expect(renderVaultIndex(NOTES, { filter: "zycie" }, SYNCED).text).toContain("Filter: 1 note and 1 folder match.");
   });
 
+  it("reads each note once for a filter, however many words it has", () => {
+    let reads = 0;
+    const note = makeNote("Work/Plan.md");
+    const counted = Object.defineProperty({ ...note }, "aliases", { get: () => ((reads += 1), note.aliases) });
+    expect(renderVaultIndex([counted], { filter: "work plan work p l a n nothing" }, SYNCED).text).toContain("0 notes");
+    expect(reads).toBe(1);
+  });
+
   it("says when nothing matches and puts no empty block between the markers", () => {
     const text = renderVaultIndex(NOTES, { filter: "nothing here" }, SYNCED).text;
     expect(text).toContain("Nothing matches by name, title, tags or aliases.");

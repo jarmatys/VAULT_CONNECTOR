@@ -3,7 +3,7 @@
 // when the month resets. The limit comes from the account's state and plan (`src/lib/plans.ts`); `PLAN_LIMITS=unlimited`
 // lifts it. The count and the search run in one transaction: a search that fails rolls its count back, so a failure
 // never uses the allowance. The account's usage row stays locked for that one search, so only the same account's
-// searches wait for it; the search reads through the same transaction, so a one-connection pool cannot deadlock.
+// searches wait for it: `search` reads the database only, never the embedding model, whose answer may take long. It reads through the same transaction, so a one-connection pool cannot deadlock.
 import { consumeUsage, getUsage } from "@softure-ai/billing/server";
 import type { ModuleContext } from "@softure-ai/core";
 import type { Queryable } from "@softure-ai/db";

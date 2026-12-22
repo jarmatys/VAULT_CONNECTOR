@@ -60,7 +60,7 @@ describe("VaultStatus", () => {
       searchByMeaning: true,
     });
     expect(html).toContain("The last copy stopped");
-    expect(html).toContain("The repository or its branch was not found.");
+    expect(html).toContain("The vault was not found at your source.");
     expect(html).toContain("Indexing is waiting");
     expect(html).toContain("did not answer. It is tried again on its own.");
     expect(html).not.toContain("llm.unavailable");
@@ -112,5 +112,10 @@ describe("describeStatusError and formatStatusDate", () => {
   it("falls back to a general sentence for an unknown code and formats dates in UTC", () => {
     expect(describeStatusError("vault.something_new")).toBe("Something went wrong on our side.");
     expect(formatStatusDate(new Date("2026-03-01T23:30:00Z"))).toBe("1 Mar 2026, 23:30 UTC");
+  });
+
+  it("names no single kind of source in a sync error, since every kind answers the same codes", () => {
+    const codes = ["source.disconnected", "source.not_found", "source.rate_limited", "source.unavailable", "source.too_large", "source.unexpected", "vault.sync_source_removed"];
+    for (const code of codes) expect(describeStatusError(code), code).not.toMatch(/GitHub|repository/i);
   });
 });

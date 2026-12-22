@@ -17,6 +17,11 @@ describe("parseListObjectsPage", () => {
     expect(parseListObjectsPage("<ListBucketResult><IsTruncated>true</IsTruncated></ListBucketResult>")).toBeNull();
   });
 
+  it("reads a key with an entity that names no character", () => {
+    const page = parseListObjectsPage(`<ListBucketResult>${OBJECT.replace("&amp;", "&#x110000;")}${OBJECT.replace("&amp;", "&#99999999999;")}</ListBucketResult>`);
+    expect(page?.objects.map((object) => object.key)).toEqual(["a \uFFFD b.md", "a \uFFFD b.md"]);
+  });
+
   // A hostile endpoint's page at the size cap. Reading it once takes milliseconds; rescanning it per tag took minutes,
   // so the bound is far from both.
   it.each(["<Contents>", "<Contents><Key>"])("reads a page of unclosed %s tags in one pass", (tag) => {

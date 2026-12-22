@@ -96,7 +96,7 @@ jobs:
           # Payment for the plans (VC-15): Stripe's secret key and the webhook endpoint's signing secret.
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
-          # The operator's alerts (VC-13): their mail address, the admin list of the jobs and alerts pages, and the OTLP
+          # The operator's alerts (VC-13): their mail address and the OTLP
           # export the jobs heartbeat's silence rule reads (grafana/alert-rules.json).
           ALERTS_MAIL_TO: ${{ secrets.ALERTS_MAIL_TO }}
           OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.OTEL_EXPORTER_OTLP_ENDPOINT }}

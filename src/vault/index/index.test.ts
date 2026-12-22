@@ -3,7 +3,7 @@
 // accounts untouched, a new model re-embeds, a keyword-only index without a model, a failing model retried and shown,
 // and a large vault indexed in bounded steps.
 import { createTestAccount } from "@softure-ai/auth/testing";
-import { createTestClock, type TestClock } from "@softure-ai/core";
+import { createTestClock, err, type TestClock } from "@softure-ai/core";
 import type { TestDatabase } from "@softure-ai/db/testing";
 import type { FileStorage } from "@softure-ai/files";
 import { createMemoryStorage, type MemoryStorage } from "@softure-ai/files/testing";
@@ -21,7 +21,7 @@ import { listNotes } from "../sync/sync-store.ts";
 import { createFakeSource, toOpenedSource, type FakeSource } from "../testing/fake-source.ts";
 import { createVaultTestDatabase } from "../testing/test-database.ts";
 import { EMBEDDING_DIMENSIONS } from "./embedding-settings.ts";
-import { createVaultIndexJobHandlers, VAULT_INDEX_CHECK_QUEUE, VAULT_INDEX_QUEUE } from "./index-jobs.ts";
+import { createVaultIndexJobHandlers, enqueueVaultIndex, VAULT_INDEX_CHECK_QUEUE, VAULT_INDEX_QUEUE } from "./index-jobs.ts";
 import { deleteNoteVersion, getIndexProgress } from "./index-store.ts";
 import type { IndexLimits } from "./index-step.ts";
 
@@ -249,6 +249,61 @@ describe("indexing synced notes", () => {
     await sync(aliceId);
     await index(embedderFor(fakeEmbeddingModel({ dimensions: EMBEDDING_DIMENSIONS, behaviour: "wrong-dimensions" })));
     expect((await getIndexProgress(database.db, { userId: aliceId, model: "fake-embedding-model" })).failure?.errorCode).toBe("llm.invalid_output");
+  });
+
+  it("gets through a vault with a model too slow for several notes at once", async () => {
+    const paragraph = "word ".repeat(180);
+    const files = Object.fromEntries(Array.from({ length: 6 }, (_, item) => [`Work/Note ${String(item)}.md`, `${paragraph}\n\n`.repeat(20)]));
+    await connect(aliceId, files, ["Work"]);
+    await sync(aliceId);
+    const base = embedderFor(fakeEmbeddingModel({ dimensions: EMBEDDING_DIMENSIONS }));
+    const sizes: number[] = [];
+    const slow: Embedder = {
+      ...base,
+      embedTexts: (request) => {
+        sizes.push(request.values.length);
+        return request.values.length > 20 ? Promise.resolve(err("llm.timeout")) : base.embedTexts(request);
+      },
+    };
+    expect((await index(slow)).failed).toBe(0);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(64);
+    expect(await getIndexProgress(database.db, { userId: aliceId, model: base.modelId })).toMatchObject({ notes: 6, indexed: 6, failure: null });
+  });
+
+  it("embeds a long note in calls of a bounded size", async () => {
+    await connect(aliceId, { "Work/Long.md": `${"word ".repeat(180)}\n\n`.repeat(150) }, ["Work"]);
+    await sync(aliceId);
+    const model = fakeEmbeddingModel({ dimensions: EMBEDDING_DIMENSIONS, maxEmbeddingsPerCall: 1_000 });
+    await index(embedderFor(model));
+    expect(model.calls.map((call) => call.length)).toEqual([64, 64, 22]);
+    expect((await readPassages(aliceId)).every((row) => row.has_vector)).toBe(true);
+  });
+
+  it("embeds each passage once when another index step is asked for in the middle of a chain", async () => {
+    const files = Object.fromEntries(Array.from({ length: 12 }, (_, item) => [`Work/Note ${String(item).padStart(2, "0")}.md`, `text ${String(item)}`]));
+    await connect(aliceId, files, ["Work"]);
+    await sync(aliceId);
+    const model = fakeEmbeddingModel({ dimensions: EMBEDDING_DIMENSIONS });
+    const base = embedderFor(model);
+    let calls = 0;
+    // The second call, a step of the chain, meets what the five-minute check does: a step of its own, run at once.
+    const embedder: Embedder = {
+      ...base,
+      embedTexts: async (request) => {
+        calls += 1;
+        if (calls === 2) {
+          await enqueueVaultIndex(jobsContext(), { userId: aliceId, origin: "vault.index-check" });
+          await index(embedder, { maxNotes: 4 });
+        }
+        return base.embedTexts(request);
+      },
+    };
+
+    await index(embedder, { maxNotes: 4 });
+
+    expect(model.calls.flat()).toHaveLength(12);
+    expect(new Set(model.calls.flat()).size).toBe(12);
+    expect(await getIndexProgress(database.db, { userId: aliceId, model: base.modelId })).toMatchObject({ notes: 12, indexed: 12 });
   });
 
   it("indexes a large vault in steps of at most the step's notes and one model call each", async () => {

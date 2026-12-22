@@ -21,15 +21,17 @@ export type EmbeddingSettings =
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
-let registeredBinding: WorkersAiBinding | null = null;
+/** On `globalThis`: the Worker's entry registers it, and the Next server, a bundle with its own copy of this file, reads it. */
+const BINDING_KEY = Symbol.for("vaultconnector.workers-ai-binding");
+const registry = globalThis as { [BINDING_KEY]?: WorkersAiBinding | null };
 
 /** Called by the Worker with `env.AI` before it runs the jobs; `null` forgets it (tests). */
 export function registerWorkersAiBinding(binding: WorkersAiBinding | null): void {
-  registeredBinding = binding;
+  registry[BINDING_KEY] = binding;
 }
 
 /** The embedding settings: the registered Workers AI binding first, then `EMBEDDINGS_URL`, else none. */
-export function readEmbeddingSettings(env: Environment, binding: WorkersAiBinding | null = registeredBinding): EmbeddingSettings {
+export function readEmbeddingSettings(env: Environment, binding: WorkersAiBinding | null = registry[BINDING_KEY] ?? null): EmbeddingSettings {
   const model = readNonEmpty(env[EMBEDDINGS_MODEL_ENV]);
   if (binding !== null) return { kind: "workers-ai", binding, model: model ?? WORKERS_AI_EMBEDDING_MODEL };
   const baseUrl = readNonEmpty(env[EMBEDDINGS_URL_ENV]);

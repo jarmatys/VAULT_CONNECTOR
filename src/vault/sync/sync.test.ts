@@ -219,6 +219,64 @@ describe("picks saved while a sync is running", () => {
     expect(paths(await listNotes(database.db, aliceId))).toEqual(["Personal/Diary.md"]);
   });
 
+  it("follows a push that arrives after the running step listed the vault", async () => {
+    const source = await connect(aliceId, { "Work/A.md": "a" }, ["Work"]);
+    const listTree = source.listTree.bind(source);
+    let isPushed = false;
+    source.listTree = async () => {
+      const listing = await listTree();
+      if (!isPushed) {
+        isPushed = true;
+        source.write("Work/B.md", "b");
+        await enqueueVaultSync(jobsContext(), { userId: aliceId, trigger: "webhook" });
+      }
+      return listing;
+    };
+    await sync(aliceId);
+    expect(paths(await listNotes(database.db, aliceId))).toEqual(["Work/A.md", "Work/B.md"]);
+  });
+
+  it("asks for its next step only once it has let the account go", async () => {
+    const source = await connect(aliceId, { "Work/A.md": "a", "Work/B.md": "b" }, ["Work"]);
+    const leases: unknown[] = [];
+    const context: SyncContext = {
+      db: database.db,
+      clock,
+      storage,
+      keySecret: SECRET,
+      openSource: () => toOpenedSource(source),
+      continueSync: async (userId) => {
+        const row = await database.db.execute<{ lease: unknown }>(sql`SELECT sync_lease_until AS lease FROM vault.sources WHERE user_id = ${userId}`);
+        leases.push(row.rows[0]?.lease);
+      },
+      limits: { maxFiles: 1 },
+    };
+    expect((await runSyncStep(context, { userId: aliceId, trigger: "picks" })).kind).toBe("continued");
+    expect(leases).toEqual([null]);
+  });
+
+  it("leaves no object of a note whose copying broke off before its row, once the note is gone", async () => {
+    const source = await connect(aliceId, { "Work/A.md": "a" }, ["Work"]);
+    const run = (store: FileStorage) =>
+      runSyncStep(
+        { db: database.db, clock, storage: store, keySecret: SECRET, openSource: () => toOpenedSource(source), continueSync: () => Promise.resolve() },
+        { userId: aliceId, trigger: "picks" },
+      );
+    const breaking: FileStorage = {
+      ...storage,
+      put: async (body, key) => {
+        await storage.put(body, key);
+        throw new Error("the process ended here");
+      },
+    };
+    await expect(run(breaking)).rejects.toThrow("the process ended here");
+    expect(storage.objects().size).toBe(1);
+    source.remove("Work/A.md");
+    clock.advance(300_000);
+    expect((await run(storage)).kind).toBe("finished");
+    expect(storage.objects().size).toBe(0);
+  });
+
   it("reads no further note of a folder unpicked during a run", async () => {
     const source = await connect(aliceId, { "Work/A.md": "a", "Work/B.md": "b", "Work/C.md": "c" }, ["Work"]);
     const context: SyncContext = {

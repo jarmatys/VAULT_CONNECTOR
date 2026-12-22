@@ -14,6 +14,8 @@ export interface S3ListPage {
   readonly nextToken: string | null;
 }
 
+const MAX_CODE_POINT = 0x10ffff;
+
 export function parseListObjectsPage(xml: string): S3ListPage | null {
   if (!/<ListBucketResult[\s>]/.test(xml)) return null;
   const objects: S3ListedObject[] = [];
@@ -67,7 +69,12 @@ function unescapeXml(value: string): string {
       case "apos":
         return "'";
       default:
-        return String.fromCodePoint(entity.startsWith("#x") ? Number.parseInt(entity.slice(2), 16) : Number(entity.slice(1)));
+        return decodeCodePoint(entity.startsWith("#x") ? Number.parseInt(entity.slice(2), 16) : Number(entity.slice(1)));
     }
   });
+}
+
+/** The character of a numeric entity; the replacement character for a number that names none. */
+function decodeCodePoint(code: number): string {
+  return code <= MAX_CODE_POINT ? String.fromCodePoint(code) : "\uFFFD";
 }

@@ -54,7 +54,7 @@ export function createVaultEraseJobHandlers(dependencies: VaultEraseDependencies
  * Deletes one queued object and takes its key off the queue, in one transaction: a key a sync took off meanwhile
  * (`keepObject`) holds a new copy and stays, and a failed delete leaves the key queued.
  */
-async function eraseObject(db: Queryable, storage: FileStorage, key: string): Promise<void> {
+export async function eraseObject(db: Queryable, storage: FileStorage, key: string): Promise<void> {
   await db.transaction(async (tx) => {
     const taken = await tx.execute(sql`DELETE FROM vault.object_erasures WHERE object_key = ${key} RETURNING object_key`);
     if (taken.rows.length > 0) await storage.delete(key);
@@ -63,10 +63,19 @@ async function eraseObject(db: Queryable, storage: FileStorage, key: string): Pr
 
 /**
  * Takes a key off the queue before a note is written under it again: keys are derived from the path, so a copy made
- * after a purge has the key the purge queued. Waits for an erasure of that key in flight.
+ * after a purge has the key the purge queued. Only while the run still plans the note: a deletion or a purge that
+ * landed during the step removed its items, and the key it queued must stay to erase whatever the step still writes.
+ * Answers whether the note is still planned. The row lock waits for an erasure or a deletion in flight; the second
+ * statement then sees what it left.
  */
-export async function keepObject(db: Queryable, key: string): Promise<void> {
-  await db.execute(sql`DELETE FROM vault.object_erasures WHERE object_key = ${key}`);
+export async function keepObject(db: Queryable, input: { readonly key: string; readonly runId: string; readonly path: string }): Promise<boolean> {
+  const planned = sql`EXISTS (SELECT 1 FROM vault.sync_items WHERE run_id = ${input.runId} AND path = ${input.path})`;
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT object_key FROM vault.object_erasures WHERE object_key = ${input.key} FOR UPDATE`);
+    await tx.execute(sql`DELETE FROM vault.object_erasures WHERE object_key = ${input.key} AND ${planned}`);
+    const result = await tx.execute<{ planned: boolean }>(sql`SELECT ${planned} AS planned`);
+    return result.rows[0]?.planned === true;
+  });
 }
 
 /**

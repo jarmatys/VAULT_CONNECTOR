@@ -125,6 +125,9 @@ export async function deleteVaultUserData(context: ModuleContext, userId: string
  */
 export async function removeAccountCopies(context: ModuleContext, userId: string, readKeySecret: ReadKeySecret = readConfiguredKeySecret): Promise<number> {
   const db = context.db as Queryable;
+  // Holds back what a sync step in flight would still plan or record (their rows name the account), so every copy is
+  // either among the paths read below or refused with its account.
+  await db.execute(sql`SELECT id FROM auth.users WHERE id = ${userId} FOR UPDATE`);
   const keySecret = readKeySecret();
   let queued = 0;
   if (keySecret !== null) {
@@ -140,22 +143,22 @@ export async function removeAccountCopies(context: ModuleContext, userId: string
     }
     queued = keys.length;
   }
-  // Children first, so the order does not lean on the foreign keys' ON DELETE.
-  await db.execute(sql`DELETE FROM vault.passages WHERE user_id = ${userId}`);
+  // The passages go with their notes (the foreign key cascades): the note's row is locked first here as in an index
+  // step, and the other order would deadlock with it.
   await db.execute(sql`DELETE FROM vault.notes WHERE user_id = ${userId}`);
   await db.execute(sql`DELETE FROM vault.sync_items WHERE run_id IN (SELECT id FROM vault.sync_runs WHERE user_id = ${userId})`);
   await db.execute(sql`DELETE FROM vault.index_states WHERE user_id = ${userId}`);
   return queued;
 }
 
-/** Adds object keys to the erasure queue; a key already queued stays as it is. */
+/** Adds object keys to the erasure queue; a key already queued waits its delay again, past any step still in flight. */
 async function queueObjectErasures(db: Queryable, input: { readonly keys: readonly string[]; readonly now: Date }): Promise<void> {
   for (let start = 0; start < input.keys.length; start += KEY_CHUNK) {
     const chunk = input.keys.slice(start, start + KEY_CHUNK);
     await db.execute(sql`
       INSERT INTO vault.object_erasures (object_key, queued_at)
       VALUES ${sql.join(chunk.map((key) => sql`(${key}, ${input.now.toISOString()})`), sql`, `)}
-      ON CONFLICT (object_key) DO NOTHING`);
+      ON CONFLICT (object_key) DO UPDATE SET queued_at = EXCLUDED.queued_at`);
   }
 }
 
