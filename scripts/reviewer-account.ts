@@ -21,6 +21,10 @@ async function main(): Promise<number> {
     if (command.kind === "remove") {
       const removed = await removeReviewerAccount(ctx, command.email);
       if (!removed.ok) {
+        if (removed.error === "reviewer.store_unconfigured") {
+          console.error("reviewer-account: set the note store's variables (VAULT_S3_* and VAULT_STORAGE_KEY_SECRET) first, so the copied notes are erased too; nothing was removed");
+          return 2;
+        }
         console.error(`reviewer-account: removing ${command.email} failed: ${removed.error}`);
         return 1;
       }

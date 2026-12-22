@@ -102,7 +102,7 @@ the operator are not secret, but the public repository does not name them, so th
 | `VAULT_STORAGE_KEY_SECRET` | Derives the note keys, which carry no account id or path (`openssl rand -hex 32`, at least 32 characters). Changing it orphans every stored copy, so it is set once. |
 | `VAULT_SOURCE_KEYS` | Seals the read-only keys of the S3-compatible buckets accounts connect as their vault source, the Dropbox refresh tokens, and the sync sessions and vault keys of vaults connected from Obsidian Sync (`npx softure-connections key`). Rotate by putting a new key first and keeping the old one after it; dropping a key makes its accounts connect their source again. With it set, the panel also offers a vault from Obsidian Sync (VC-22): no app of the product's own is needed, the account signs in with its own Obsidian account. |
 | `DROPBOX_APP_KEY`, `DROPBOX_APP_SECRET` | The product's Dropbox app, for accounts that keep their vault in Dropbox (VC-21): a scoped app (Full Dropbox or App folder) with only the `files.metadata.read` and `files.content.read` permissions, redirect URI `https://<APP_DOMAIN>/panel/source/dropbox/callback`. Its refresh tokens are sealed with `VAULT_SOURCE_KEYS`. A grant with any write permission is refused. |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Payment for the plans (VC-15) through Stripe Checkout, one payment per month or year: the account's secret key (a restricted key with Checkout Sessions write and Refunds write is enough) and the signing secret of the webhook endpoint `https://<APP_DOMAIN>/api/billing/webhook`, events `checkout.session.completed` and `charge.refunded`. The prices are set in `src/lib/plans.ts`: 5.00 EUR a month, 50.00 EUR a year. A self-hosted instance (`PLAN_LIMITS=unlimited`) takes no payment and needs neither. |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Payment for the plans (VC-15) through Stripe Checkout, one payment per month or year: the account's secret key (a restricted key with Checkout Sessions write and Refunds write is enough) and the signing secret of the webhook endpoint `https://<APP_DOMAIN>/api/billing/webhook`, events `checkout.session.completed`, `checkout.session.async_payment_succeeded` (bank transfers and other delayed methods), `charge.refunded` and `refund.failed`. The prices are set in `src/lib/plans.ts`: 5.00 EUR a month, 50.00 EUR a year. A self-hosted instance (`PLAN_LIMITS=unlimited`) takes no payment and needs neither. |
 | `OPERATOR_NAME`, `OPERATOR_CONTACT` | The operator the privacy policy and the terms name. |
 | `ALERTS_MAIL_TO` | Where the operator's alerts go by mail (failing syncs, failed jobs, late schedules, and their recovery). |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` | The observability backend's OTLP endpoint and its `Authorization` header (Grafana Cloud: the stack's OTLP gateway and `Authorization=Basic <base64 of instance:token>`). The jobs heartbeat's silence rule reads these logs. |
@@ -171,9 +171,9 @@ owner's word for the first release.
    **Payment (VC-15).** On the product's own Stripe account: change the plans' prices in `src/lib/plans.ts` only through a
    pull request, create a restricted key (Checkout Sessions write, Refunds write) as
    `STRIPE_SECRET_KEY`, and a webhook endpoint `https://<APP_DOMAIN>/api/billing/webhook` with the events
-   `checkout.session.completed` and `charge.refunded`, whose signing secret is `STRIPE_WEBHOOK_SECRET`. One payment buys
+   `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded` and `refund.failed`, whose signing secret is `STRIPE_WEBHOOK_SECRET`. One payment buys
    one month or one year; the panel's Plan screen (`/panel/billing`) takes it, `/admin/billing` grants and refunds by
-   hand. When access ends, the tools answer with the payment page; the copies and the index stay for `GRACE_DAYS` (30)
+   hand. When access ends, the tools say so and point to the product's home page; the copies and the index stay for `GRACE_DAYS` (30)
    and the daily `vault.purge-lapsed` job removes them after that, keeping the source and the picked folders, so a
    later payment copies everything back.
 8. **API token.** A Cloudflare API token with the permissions in the table above; `CLOUDFLARE_API_TOKEN` and
@@ -195,8 +195,9 @@ owner's word for the first release.
 
 13. **Claude directory submission (VC-17).** Upload `content/reviewer-vault/` as it is (its `.obsidian` folder
     included) to a bucket of its own (any S3-compatible store, an R2 bucket for example) with one read-only token.
-    With the production `DATABASE_URL`, `VAULT_SOURCE_KEYS` and `SOFTURE_EMAIL_KEY_SECRET` (the removal erases the
-    account, its consents keyed by that secret included), and `REVIEWER_VAULT_ENDPOINT`,
+    With the production `DATABASE_URL`, `VAULT_SOURCE_KEYS`, `SOFTURE_EMAIL_KEY_SECRET` (the removal erases the
+    account, its consents keyed by that secret included), the note store's `VAULT_S3_*` and `VAULT_STORAGE_KEY_SECRET`
+    (the removal erases the copied notes), and `REVIEWER_VAULT_ENDPOINT`,
     `REVIEWER_VAULT_REGION`, `REVIEWER_VAULT_BUCKET`, `REVIEWER_VAULT_PREFIX`, `REVIEWER_VAULT_ACCESS_KEY_ID` and
     `REVIEWER_VAULT_SECRET_ACCESS_KEY` in the environment, run `npm run reviewer -- --email=<the reviewer's address>
     --days=30`: it prints the password and the access end once. Check the page `/docs/directory-checklist`, then

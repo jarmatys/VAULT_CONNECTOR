@@ -186,6 +186,13 @@ describe("the release workflows", () => {
     expect(readWorkflow("backup-verify.yml")).toContain("| npx --no-install softure-backup verify");
   });
 
+  it("tell the operator every Stripe event that grants or gives back access", () => {
+    for (const file of ["docs/deployment.md", ".env.example"]) {
+      const text = readFileSync(join(ROOT, file), "utf8");
+      for (const event of ["checkout.session.completed", "checkout.session.async_payment_succeeded", "charge.refunded", "refund.failed"]) expect(text, file).toContain(event);
+    }
+  });
+
   it("skip the scheduled backups until the owner marks production live", () => {
     for (const name of ["backup.yml", "backup-verify.yml"]) {
       expect(readWorkflow(name)).toContain("if: ${{ github.event_name == 'workflow_dispatch' || vars.PRODUCTION_LIVE == 'true' }}");

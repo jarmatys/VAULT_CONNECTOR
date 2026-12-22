@@ -14,6 +14,7 @@ import { saveSharedFolders } from "../vault/folders/shared-folders.ts";
 import type { S3SourceSettings } from "../vault/settings.ts";
 import { connectS3Source, type S3ConnectInput } from "../vault/sources/s3/connect.ts";
 import { createSourceOpener } from "../vault/sources/open-source.ts";
+import { readConfiguredKeySecret } from "../vault/erase/vault-privacy.ts";
 import { enqueueVaultSync } from "../vault/sync/sync-jobs.ts";
 
 /** How long the reviewer's sign-in works when the operator names no other span. */
@@ -117,10 +118,15 @@ async function prepareVault(
   return ok({ folders: saved.value, accessEndsAt });
 }
 
-export type ReviewerRemovalErrorCode = "reviewer.not_found" | "reviewer.deletion_refused";
+export type ReviewerRemovalErrorCode =
+  | "reviewer.not_found"
+  | "reviewer.deletion_refused"
+  /** Without the note store's settings the copies could not be found again once the rows are gone. */
+  | "reviewer.store_unconfigured";
 
 /** Erases the reviewer's account by its address, as the account's own deletion would. */
 export async function removeReviewerAccount(ctx: ModuleContext<Queryable>, email: string): Promise<Result<string, ReviewerRemovalErrorCode>> {
+  if (readConfiguredKeySecret() === null) return err("reviewer.store_unconfigured");
   const found = await ctx.db.select({ id: users.id }).from(users).where(eq(users.email, email.trim().toLowerCase())).limit(1);
   const userId = found[0]?.id;
   if (userId === undefined) return err("reviewer.not_found");

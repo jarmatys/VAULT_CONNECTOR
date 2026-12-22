@@ -12,11 +12,11 @@ export const UNTRUSTED_OPEN = untrusted.open;
 export const UNTRUSTED_CLOSE = untrusted.close;
 
 /** Characters that take no visible room (joiners, marks of direction, fillers). */
-const INVISIBLE = String.raw`[\p{Cf}\p{Mn}\u115F\u1160\u3164\uFFA0\u2800]*`;
+const INVISIBLE = String.raw`[\p{Cc}\p{Cf}\p{Mn}\p{Me}\u115F\u1160\u3164\uFFA0\u2800]*`;
 /** What may stand between the marker's words: spaces, line breaks, invisible characters, a dash, a dot, an underscore. */
-const GAP = String.raw`[\s._\p{Pd}\p{Z}\p{Cf}\p{Mn}\u115F\u1160\u3164\uFFA0\u2800]*`;
+const GAP = String.raw`[\s._\p{Pd}\p{Z}\p{Cc}\p{Cf}\p{Mn}\p{Me}\u115F\u1160\u3164\uFFA0\u2800]*`;
 /** A square bracket, a tag's angle bracket, and the brackets that pass for one. */
-const BRACKET = String.raw`[\[<\uFF3B\u3010\u3014\u3016\u301A\u27E6\u2045\u2772]`;
+const BRACKET = String.raw`[\[<\uFF3B\u3010\u3014\u3016\u301A\u27E6\u2045\u2772\uFE47]`;
 const SLASH = String.raw`[/\\\uFF0F\u2044\u2215\u29F8]`;
 const FULL_WIDTH_OFFSET = 0xfee0;
 
@@ -27,7 +27,7 @@ const COLON = String.raw`[:\uFF1A\uFE55\uA789]`;
  * The bracket that starts either marker, however it is spelled: a slash and the marker's words (closing), or the words
  * and a colon (opening). A link to a note named like the marker (`[[Vault content]]`) is neither.
  */
-const MARKER_START = new RegExp(`${BRACKET}(?=${GAP}${SLASH}${GAP}${WORDS}|${GAP}${WORDS}${GAP}${COLON})`, "giu");
+const MARKER_START = new RegExp(`${BRACKET}(?=${GAP}(?:${SLASH}${GAP})+${WORDS}|${GAP}${WORDS}${GAP}${COLON})`, "giu");
 
 /** The words both markers share, e.g. VAULT and CONTENT. */
 function readMarkerWords(): string[] {
