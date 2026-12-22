@@ -134,6 +134,31 @@ describe("linking an account to a repository", () => {
     expect(await continueGithubLink(ctx, aliceId, setupParams(late.setup))).toEqual({ ok: false, error: "vault.link_expired" });
   });
 
+  it("links an App that was installed before, whose return carries no state", async () => {
+    const { installationId } = await installAs(aliceId, ALICE);
+    const installUrl = await startGithubLink(ctx, aliceId);
+    const authorize = await continueGithubLink(ctx, aliceId, { state: null, installationId: String(installationId), setupAction: "update" });
+    if (!authorize.ok) throw new Error(authorize.error);
+    expect(authorize.value.searchParams.get("state")).not.toBe(installUrl.searchParams.get("state"));
+    expect(await completeGithubLink(ctx, aliceId, authorizeAs(authorize.value, ALICE))).toMatchObject({ ok: true, value: { repositoryId: 501 } });
+  });
+
+  it("refuses a return without a state when the account has started no link, or not lately", async () => {
+    const { installationId } = await installAs(aliceId, ALICE);
+    const params = { state: null, installationId: String(installationId), setupAction: "update" };
+    expect(await continueGithubLink(ctx, malloryId, params)).toEqual({ ok: false, error: "vault.link_expired" });
+    clock.advance(10 * 60 * 1000);
+    expect(await continueGithubLink(ctx, aliceId, params)).toEqual({ ok: false, error: "vault.link_expired" });
+  });
+
+  it("refuses someone else's installation in a return without a state", async () => {
+    const { installationId } = await installAs(aliceId, ALICE);
+    await startGithubLink(ctx, malloryId);
+    const authorize = await continueGithubLink(ctx, malloryId, { state: null, installationId: String(installationId), setupAction: "update" });
+    if (!authorize.ok) throw new Error(authorize.error);
+    expect(await completeGithubLink(ctx, malloryId, authorizeAs(authorize.value, MALLORY))).toEqual({ ok: false, error: "vault.link_not_yours" });
+  });
+
   it("refuses a callback without the setup step", async () => {
     const installUrl = await startGithubLink(ctx, aliceId);
     const linked = await completeGithubLink(ctx, aliceId, { state: installUrl.searchParams.get("state"), code: "any", error: null });
@@ -192,6 +217,19 @@ describe("checking a saved link", () => {
       input.toString().endsWith("/access_tokens") ? Promise.resolve(Response.json({ message }, { status })) : github.fetch(input, init);
     const cursor = await createAccountGithubSource({ settings: github.settings, fetch }, linked.value).getCursor();
     expect(!cursor.ok && cursor.error).toBe(error);
+  });
+
+  it.each([
+    ["the hourly limit", { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1795000000" }, "API rate limit exceeded", "connected"],
+    ["the short-term limit", { "retry-after": "60" }, "You have exceeded a secondary rate limit.", "connected"],
+    ["a suspended installation", {}, "This installation has been suspended", "disconnected"],
+  ])("tells %s when it lists the repositories", async (_case, headers: Record<string, string>, message, status) => {
+    const linked = await linkAs(aliceId, ALICE);
+    if (!linked.ok) throw new Error(linked.error);
+    const fetch: FetchFunction = (input, init) =>
+      new URL(input.toString()).pathname === "/installation/repositories" ? Promise.resolve(Response.json({ message }, { status: 403, headers })) : github.fetch(input, init);
+    expect((await checkGithubSource({ ...ctx, fetch }, linked.value)).status).toBe(status);
+    expect((await findSource(database.db, aliceId))?.status).toBe(status);
   });
 
   it("marks the source disconnected when the repository leaves the installation", async () => {

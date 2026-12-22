@@ -10,7 +10,7 @@ computer left running. Your assistant reads only the folders you pick, and never
 ## 1. Create an account
 
 Register with your email and a password, or sign in with GitHub. The panel opens on its overview, which shows the
-three steps below and ticks each one off as you finish it.
+steps below and ticks each one off as you finish it.
 
 ## 2. Connect your vault
 

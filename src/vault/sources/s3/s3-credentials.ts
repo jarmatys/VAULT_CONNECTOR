@@ -1,5 +1,5 @@
 // The S3 key pair at rest: sealed with AES-256-GCM under the vault's keyring (`VAULT_SOURCE_KEYS`, the format of
-// `@softure-ai/connections`: `<id>:<base64 of 32 bytes>[,<id>:<key>…]`, made with `npx softure-connections key`), bound
+// `@softure-ai/connections`: `<id>:<base64 of 32 bytes>[,<id>:<key>…]`, made with `npx --package=@softure-ai/connections softure-connections key`), bound
 // to the account it belongs to, so a value copied to another account's row does not open. The first key seals, every
 // key opens: rotate by putting a new key first, then let accounts re-enter keys or re-seal. Neither a key nor a secret
 // ever reaches a log, an error or the browser.

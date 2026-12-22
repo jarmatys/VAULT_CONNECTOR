@@ -115,7 +115,7 @@ GitHub App), with `https://vault.example.com` standing for your `APP_ORIGIN`:
 | Field | Value |
 | --- | --- |
 | Callback URLs | `https://vault.example.com/api/auth/oidc/github/callback` and `https://vault.example.com/panel/source/github/callback` |
-| Setup URL | `https://vault.example.com/panel/source/github/setup` |
+| Setup URL | `https://vault.example.com/panel/source/github/setup`, with "Redirect on update" ticked (without it GitHub does not send a person back whose App is installed already) |
 | Webhook | Active, URL `https://vault.example.com/api/webhooks/github`, a secret of your choice (`openssl rand -hex 32`) |
 | Repository permissions | Contents: Read-only, Metadata: Read-only. Nothing else. |
 | Account permissions | Email addresses: Read-only (sign-in needs a verified email) |

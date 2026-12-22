@@ -22,7 +22,7 @@ import {
 import { createCodeChallenge, createUserOAuthState, hashUserOAuthState } from "@softure-ai/connections/user-oauth";
 import type { Queryable } from "@softure-ai/db";
 import { toSourceFailure, type SourceResult, type VaultSource } from "../source.ts";
-import { attachInstallationToLinkState, consumeLinkState, createLinkState } from "../link-state-store.ts";
+import { attachInstallationToLinkState, consumeLinkState, createLinkState, replaceWaitingLinkState } from "../link-state-store.ts";
 import { recordSourceCheck, saveGithubSource, type StoredGithubSource } from "../store.ts";
 import type { GithubSourceSettings } from "../../settings.ts";
 import { createGithubSource } from "./github-source.ts";
@@ -91,22 +91,43 @@ export interface GithubSetupParams {
   readonly setupAction: string | null;
 }
 
-/** The setup redirect: records the claimed installation on the account's state and answers the authorize URL. */
+/**
+ * The setup redirect: records the claimed installation on the account's state and answers the authorize URL. GitHub
+ * keeps the state only for a new installation. A person whose App is installed already (a reconnect, a corrected choice
+ * of repositories, an owner's approval) comes back without one, which counts only while a link this account started is
+ * waiting: a crafted address opens nothing on its own, and the callback still proves the installation is theirs.
+ */
 export async function continueGithubLink(ctx: GithubLinkContext, userId: string, params: GithubSetupParams): Promise<Result<URL, GithubLinkErrorCode>> {
   if (params.setupAction === "request") return err("vault.link_pending_approval");
   const installationId = parseId(params.installationId);
-  if (params.state === null || installationId === null) return err("vault.link_expired");
-  const stateHash = await hashUserOAuthState(params.state);
-  const verifier = await attachInstallationToLinkState(ctx.db, { userId, stateHash, installationId, now: ctx.clock.now() });
-  if (verifier === null) return err("vault.link_expired");
+  if (installationId === null) return err("vault.link_expired");
+  const link = params.state === null ? await renewLink(ctx, userId, installationId) : await attachLink(ctx, userId, params.state, installationId);
+  if (link === null) return err("vault.link_expired");
   const url = new URL(`${ctx.webOrigin ?? GITHUB_WEB_ORIGIN}/login/oauth/authorize`);
   url.searchParams.set("client_id", ctx.settings.clientId);
   url.searchParams.set("redirect_uri", callbackUrl(ctx));
   url.searchParams.set("scope", USER_SCOPES);
-  url.searchParams.set("state", params.state);
-  url.searchParams.set("code_challenge", await createCodeChallenge(verifier));
+  url.searchParams.set("state", link.state);
+  url.searchParams.set("code_challenge", await createCodeChallenge(link.codeVerifier));
   url.searchParams.set("code_challenge_method", "S256");
   return ok(url);
+}
+
+interface SetUpLink {
+  readonly state: string;
+  readonly codeVerifier: string;
+}
+
+async function attachLink(ctx: GithubLinkContext, userId: string, state: string, installationId: number): Promise<SetUpLink | null> {
+  const codeVerifier = await attachInstallationToLinkState(ctx.db, { userId, stateHash: await hashUserOAuthState(state), installationId, now: ctx.clock.now() });
+  return codeVerifier === null ? null : { state, codeVerifier };
+}
+
+/** A new state in place of the one GitHub dropped. */
+async function renewLink(ctx: GithubLinkContext, userId: string, installationId: number): Promise<SetUpLink | null> {
+  const { state, stateHash, codeVerifier } = await createUserOAuthState();
+  const isRenewed = await replaceWaitingLinkState(ctx.db, { userId, stateHash, codeVerifier, installationId, now: ctx.clock.now() });
+  return isRenewed ? { state, codeVerifier } : null;
 }
 
 export interface GithubCallbackParams {
@@ -183,7 +204,9 @@ async function readLinkOutcome(ctx: GithubLinkContext, source: StoredGithubSourc
   if (installation.value.isSuspended) return { kind: "disconnected" };
   const token = await mintToken(ctx.settings, source, callOptions);
   if (!token.ok) return token.error === "source.disconnected" ? { kind: "disconnected" } : "unknown";
-  const repositories = await listGithubInstallationRepositories(token.value, callOptions);
+  const watched = watchRefusals(ctx.fetch);
+  const repositories = await listGithubInstallationRepositories(token.value, { fetch: watched.fetch });
+  if (!repositories.ok && watched.readRateLimitWait() !== undefined) return "unknown";
   if (!repositories.ok) return repositories.error === "connections.github_app_rejected" || repositories.error === "connections.github_app_not_found" ? { kind: "disconnected" } : "unknown";
   const repository = repositories.value.repositories.find((candidate) => candidate.id === source.repositoryId);
   return repository === undefined ? { kind: "disconnected" } : { kind: "connected", repository };

@@ -88,7 +88,7 @@ jobs:
           VAULT_S3_SECRET_ACCESS_KEY: ${{ secrets.VAULT_S3_SECRET_ACCESS_KEY }}
           VAULT_STORAGE_KEY_SECRET: ${{ secrets.VAULT_STORAGE_KEY_SECRET }}
           GH_WEBHOOK_SECRET: ${{ secrets.GH_WEBHOOK_SECRET }}
-          # The keyring that seals the accounts' own S3 bucket keys (VC-20), made with `npx softure-connections key`.
+          # The keyring that seals the accounts' own S3 bucket keys (VC-20), made with `npx --package=@softure-ai/connections softure-connections key`.
           VAULT_SOURCE_KEYS: ${{ secrets.VAULT_SOURCE_KEYS }}
           # The product's Dropbox app (VC-21): accounts connect a Dropbox folder read-only.
           DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}

@@ -193,6 +193,14 @@ describe("the release workflows", () => {
     }
   });
 
+  it("name the package of every command npx may download, since anyone can register a free name", () => {
+    const guides = ["README.md", "CONTRIBUTING.md", ".env.example", "docker-compose.yml", "docs/deployment.md", "docs/self-hosting.md", ...workflowNames.map((name) => `.github/workflows/${name}`)];
+    const known = /^(?:--yes )?(?:(?:--package[= ])?@softure-ai\/|--no-install |wrangler\b|playwright\b|softure migrate\b)/;
+    for (const guide of guides) {
+      for (const match of readFileSync(join(ROOT, guide), "utf8").matchAll(/\bnpx\s+([^\n`]+)/g)) expect(match[1], guide).toMatch(known);
+    }
+  });
+
   it("skip the scheduled backups until the owner marks production live", () => {
     for (const name of ["backup.yml", "backup-verify.yml"]) {
       expect(readWorkflow(name)).toContain("if: ${{ github.event_name == 'workflow_dispatch' || vars.PRODUCTION_LIVE == 'true' }}");

@@ -42,7 +42,7 @@ folders. These rules are covered by automated tests that run on every change.
 
 ## Export and delete
 
-On the **Account** screen of the panel you can download all your data and delete your account. Deleting removes
+On the **Your data** screen of the panel you can download all your data and delete your account. Deleting removes
 your account, your source, your picks, the copied notes, the search index and every assistant's token. Off-site
 database backups are kept for a limited time and then expire, as the privacy policy describes.
 

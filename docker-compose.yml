@@ -52,7 +52,7 @@ x-app-environment: &app-environment
   VAULT_S3_ACCESS_KEY_ID: ${VAULT_S3_ACCESS_KEY_ID:?}
   VAULT_S3_SECRET_ACCESS_KEY: ${VAULT_S3_SECRET_ACCESS_KEY:?}
   VAULT_STORAGE_KEY_SECRET: ${VAULT_STORAGE_KEY_SECRET:?}
-  # Seals the keys of S3-compatible buckets accounts connect as their vault source (`npx softure-connections key`).
+  # Seals the keys of S3-compatible buckets accounts connect as their vault source (`echo "k1:$(openssl rand -base64 32)"`).
   VAULT_SOURCE_KEYS: ${VAULT_SOURCE_KEYS:-}
   # 1 lets accounts connect a bucket on this instance's own network (http included); never on a shared instance.
   VAULT_S3_ALLOW_PRIVATE_ENDPOINTS: ${VAULT_S3_ALLOW_PRIVATE_ENDPOINTS:-}
