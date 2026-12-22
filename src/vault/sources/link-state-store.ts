@@ -44,6 +44,25 @@ export async function attachInstallationToLinkState(
   return result.rows[0]?.code_verifier ?? null;
 }
 
+/**
+ * The setup step without a state: the account's live GitHub states that wait for an installation give way to a new one
+ * that carries it. False, and nothing stored, when the account has started no link in the last ten minutes.
+ */
+export async function replaceWaitingLinkState(
+  db: Queryable,
+  input: { readonly userId: string; readonly stateHash: string; readonly codeVerifier: string; readonly installationId: number; readonly now: Date },
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const waiting = await tx.execute(sql`
+      DELETE FROM vault.source_link_states
+      WHERE user_id = ${input.userId} AND kind = 'github' AND github_installation_id IS NULL AND expires_at > ${input.now.toISOString()}
+      RETURNING state_hash`);
+    if (waiting.rows.length === 0) return false;
+    await createLinkState(tx, input);
+    return (await attachInstallationToLinkState(tx, input)) !== null;
+  });
+}
+
 type ConsumedRow = {
   readonly github_installation_id: string | number | null;
   readonly dropbox_folder: string | null;
