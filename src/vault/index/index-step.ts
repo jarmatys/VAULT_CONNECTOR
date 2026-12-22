@@ -1,9 +1,10 @@
 // One step of an account's indexing, small enough for the background budget: at most `maxNotes` pending notes (fewer
-// when `maxMs` runs out while reading), their passages embedded in one call to the model (the model batches it), then
-// each note's passages replaced on its own. Another step is enqueued while pending notes remain. A failed embedding
+// when `maxMs` runs out while reading, or once they hold `maxPassages`), their passages embedded in calls of at most
+// `maxPassages`, then each note's passages replaced on its own. When a call for several notes fails, the first note is
+// tried alone, so a model too slow for the batch still gets through the vault. Another step is enqueued while pending notes remain. A failed embedding
 // call writes nothing, records its code for the panel and asks the queue to retry later; a step repeated after a crash
 // redoes at most the notes it had not written.
-import { foldWords, type Clock, type ErrorCode } from "@softure-ai/core";
+import { err, foldWords, ok, type Clock, type ErrorCode, type Result } from "@softure-ai/core";
 import type { Queryable } from "@softure-ai/db";
 import type { FileStorage } from "@softure-ai/files";
 import type { Embedder } from "@softure-ai/llm";
@@ -18,13 +19,18 @@ export interface IndexLimits {
   readonly maxNotes: number;
   /** A step reads no further note after this long. */
   readonly maxMs: number;
+  /**
+   * Passages of one call to the model, which has thirty seconds for it: a small model on a CPU embeds a few a second. A
+   * step reads no further note once it holds this many.
+   */
+  readonly maxPassages: number;
   /** How long to wait before retrying after the model failed. */
   readonly retryAfterSeconds: number;
   /** How long a step holds the account's indexing; past it a crashed step's account is free again. */
   readonly leaseMs: number;
 }
 
-const DEFAULT_INDEX_LIMITS: IndexLimits = { maxNotes: 20, maxMs: 20_000, retryAfterSeconds: 300, leaseMs: 120_000 };
+const DEFAULT_INDEX_LIMITS: IndexLimits = { maxNotes: 20, maxMs: 20_000, maxPassages: 64, retryAfterSeconds: 300, leaseMs: 300_000 };
 
 /** The `search_text` column's limit; folding can lengthen a text (one ligature may become a whole phrase). */
 const MAX_SEARCH_TEXT_LENGTH = 8_000;
@@ -86,17 +92,21 @@ async function indexPendingNotes(ctx: IndexContext, input: { readonly userId: st
     await clearIndexFailure(ctx.db, input.userId);
     return { kind: "idle" };
   }
-  const { read, missing } = await readNotes(ctx, input.userId, pending, limits.maxMs);
+  const { read: batch, missing } = await readNotes(ctx, input.userId, pending, limits);
+  let read = batch;
   if (missing.length > 0) await forgetMissingCopies(ctx, input.userId, missing);
-  const texts = read.flatMap((entry) => entry.passages.map((passage) => describePassage(entry.note.title, passage)));
   let vectors: readonly (readonly number[])[] | null = null;
-  if (ctx.embedder !== null && texts.length > 0) {
-    const embedded = await ctx.embedder.embedTexts({ values: texts, attributes: { userId: input.userId } });
+  if (ctx.embedder !== null) {
+    let embedded = await embedNotes(ctx.embedder, input.userId, read, limits.maxPassages);
+    if (!embedded.ok && read.length > 1) {
+      read = read.slice(0, 1);
+      embedded = await embedNotes(ctx.embedder, input.userId, read, limits.maxPassages);
+    }
     if (!embedded.ok) {
       await recordIndexFailure(ctx.db, { userId: input.userId, errorCode: embedded.error, now: ctx.clock.now() });
       return { kind: "retry", error: embedded.error, retryAfterSeconds: limits.retryAfterSeconds };
     }
-    vectors = embedded.value.embeddings;
+    vectors = embedded.value;
   }
   let offset = 0;
   for (const entry of read) {
@@ -114,26 +124,42 @@ async function indexPendingNotes(ctx: IndexContext, input: { readonly userId: st
   return { kind: "indexed", notes: read.length, continued: false };
 }
 
+/** The vectors of the notes' passages in order, in calls of at most `maxPassages`; the first failure ends it. */
+async function embedNotes(embedder: Embedder, userId: string, notes: readonly ReadNote[], maxPassages: number): Promise<Result<readonly (readonly number[])[], ErrorCode>> {
+  const texts = notes.flatMap((entry) => entry.passages.map((passage) => describePassage(entry.note.title, passage)));
+  const vectors: (readonly number[])[] = [];
+  for (let start = 0; start < texts.length; start += maxPassages) {
+    const embedded = await embedder.embedTexts({ values: texts.slice(start, start + maxPassages), attributes: { userId } });
+    if (!embedded.ok) return err(embedded.error);
+    vectors.push(...embedded.value.embeddings);
+  }
+  return ok(vectors);
+}
+
 interface ReadOutcome {
   readonly read: readonly ReadNote[];
   /** Notes whose copy is missing from the store: not indexed. */
   readonly missing: readonly PendingNote[];
 }
 
-/** Reads and splits the notes in order, stopping before a note once `maxMs` has passed (always at least one). */
-async function readNotes(ctx: IndexContext, userId: string, pending: readonly PendingNote[], maxMs: number): Promise<ReadOutcome> {
+/** Reads and splits the notes in order, stopping before one that no longer fits the step (always at least one). */
+async function readNotes(ctx: IndexContext, userId: string, pending: readonly PendingNote[], limits: Pick<IndexLimits, "maxMs" | "maxPassages">): Promise<ReadOutcome> {
   const storage = createAccountNoteStorage(ctx.storage, ctx.keySecret, userId);
   const startedAt = ctx.clock.now().getTime();
   const read: ReadNote[] = [];
   const missing: PendingNote[] = [];
+  let passageCount = 0;
   for (const note of pending) {
-    if (read.length + missing.length > 0 && ctx.clock.now().getTime() - startedAt >= maxMs) break;
+    if (read.length + missing.length > 0 && ctx.clock.now().getTime() - startedAt >= limits.maxMs) break;
     const bytes = await storage.readNote(note.path);
     if (bytes === null) {
       missing.push(note);
       continue;
     }
-    read.push({ note, passages: splitIntoPassages(decodeNoteText(bytes)) });
+    const passages = splitIntoPassages(decodeNoteText(bytes));
+    if (read.length > 0 && passageCount + passages.length > limits.maxPassages) break;
+    passageCount += passages.length;
+    read.push({ note, passages });
   }
   return { read, missing };
 }

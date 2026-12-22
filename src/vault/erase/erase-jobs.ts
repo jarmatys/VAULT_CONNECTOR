@@ -54,7 +54,7 @@ export function createVaultEraseJobHandlers(dependencies: VaultEraseDependencies
  * Deletes one queued object and takes its key off the queue, in one transaction: a key a sync took off meanwhile
  * (`keepObject`) holds a new copy and stays, and a failed delete leaves the key queued.
  */
-async function eraseObject(db: Queryable, storage: FileStorage, key: string): Promise<void> {
+export async function eraseObject(db: Queryable, storage: FileStorage, key: string): Promise<void> {
   await db.transaction(async (tx) => {
     const taken = await tx.execute(sql`DELETE FROM vault.object_erasures WHERE object_key = ${key} RETURNING object_key`);
     if (taken.rows.length > 0) await storage.delete(key);

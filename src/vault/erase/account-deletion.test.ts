@@ -22,7 +22,7 @@ import { deriveAccountPrefix } from "../storage/note-storage.ts";
 import { VAULT_STORAGE_DIR_ENV, VAULT_STORAGE_KEY_SECRET_ENV } from "../storage/storage-settings.ts";
 import { createVaultSyncJobHandlers, enqueueVaultSync, VAULT_SYNC_QUEUE } from "../sync/sync-jobs.ts";
 import { createFakeSource, toOpenedSource } from "../testing/fake-source.ts";
-import { createVaultEraseJobHandlers, listQueuedErasures, VAULT_ERASE_QUEUE } from "./erase-jobs.ts";
+import { createVaultEraseJobHandlers, eraseObject, listQueuedErasures, VAULT_ERASE_QUEUE } from "./erase-jobs.ts";
 import { ERASE_DELAY_SECONDS } from "./erase-queues.ts";
 import { deleteVaultUserData } from "./vault-privacy.ts";
 
@@ -80,6 +80,10 @@ async function countRowsOf(userId: string): Promise<Record<string, number>> {
   return counts;
 }
 
+async function* toChunks(text: string): AsyncGenerator<Uint8Array> {
+  yield await Promise.resolve(new TextEncoder().encode(text));
+}
+
 function objectsUnder(userId: string): string[] {
   const prefix = `v1/${deriveAccountPrefix(KEY_SECRET, userId)}/`;
   return [...fixture.storage.objects().keys()].filter((key) => key.startsWith(prefix));
@@ -119,6 +123,17 @@ async function issueToken(userId: string): Promise<string> {
 }
 
 describe("deleting an account", () => {
+  it("erases an object only while its key is queued, so a copy a sync has taken back stays", async () => {
+    const [queued, takenBack] = ["1", "2"].map((digit) => `v1/${"0".repeat(32)}/${digit.repeat(64)}`) as [string, string];
+    for (const key of [queued, takenBack]) await fixture.storage.put(toChunks("text"), key);
+    await ctx.db.execute(sql`INSERT INTO vault.object_erasures (object_key, queued_at) VALUES (${queued}, ${fixture.clock.now().toISOString()})`);
+    // The job lists its keys first; a sync may take one off the queue before its turn.
+    for (const key of [queued, takenBack]) await eraseObject(ctx.db, fixture.storage, key);
+    expect(fixture.storage.objects().has(queued)).toBe(false);
+    expect(fixture.storage.objects().has(takenBack)).toBe(true);
+    expect(await listQueuedErasures(ctx.db, { limit: 10 })).toEqual([]);
+  });
+
   it("leaves no copy when it lands while a sync step is reading a note", async () => {
     const carolId = await fixture.createAccount("carol@example.com");
     const source = createFakeSource({ "Work/A.md": "CAROL one", "Work/B.md": "CAROL two" });

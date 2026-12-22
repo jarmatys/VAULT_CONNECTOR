@@ -114,6 +114,12 @@ export async function listCopyVersions(db: Queryable, userId: string): Promise<M
   return new Map(result.rows.map((row) => [row.path, row.version]));
 }
 
+/** Whether the account has a copy of this note. */
+export async function hasNote(db: Queryable, input: { readonly userId: string; readonly path: string }): Promise<boolean> {
+  const result = await db.execute<{ has: boolean }>(sql`SELECT EXISTS (SELECT 1 FROM vault.notes WHERE user_id = ${input.userId} AND path = ${input.path}) AS has`);
+  return result.rows[0]?.has === true;
+}
+
 /** The account's table of contents, sorted by path. */
 export async function listNotes(db: Queryable, userId: string): Promise<StoredNote[]> {
   const result = await db.execute<NoteRow>(sql`

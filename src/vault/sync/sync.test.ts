@@ -255,6 +255,28 @@ describe("picks saved while a sync is running", () => {
     expect(leases).toEqual([null]);
   });
 
+  it("leaves no object of a note whose copying broke off before its row, once the note is gone", async () => {
+    const source = await connect(aliceId, { "Work/A.md": "a" }, ["Work"]);
+    const run = (store: FileStorage) =>
+      runSyncStep(
+        { db: database.db, clock, storage: store, keySecret: SECRET, openSource: () => toOpenedSource(source), continueSync: () => Promise.resolve() },
+        { userId: aliceId, trigger: "picks" },
+      );
+    const breaking: FileStorage = {
+      ...storage,
+      put: async (body, key) => {
+        await storage.put(body, key);
+        throw new Error("the process ended here");
+      },
+    };
+    await expect(run(breaking)).rejects.toThrow("the process ended here");
+    expect(storage.objects().size).toBe(1);
+    source.remove("Work/A.md");
+    clock.advance(300_000);
+    expect((await run(storage)).kind).toBe("finished");
+    expect(storage.objects().size).toBe(0);
+  });
+
   it("reads no further note of a folder unpicked during a run", async () => {
     const source = await connect(aliceId, { "Work/A.md": "a", "Work/B.md": "b", "Work/C.md": "c" }, ["Work"]);
     const context: SyncContext = {
