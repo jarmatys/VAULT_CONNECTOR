@@ -194,6 +194,10 @@ describe("connecting an assistant over OAuth", () => {
       text: `This listed note has no copy yet; try again after the next sync (vault_status). The note: ${UNTRUSTED_OPEN}\n${defuseMarkers(`${TRAP_FOLDER}/Trap.md`)}\n${UNTRUSTED_CLOSE}`,
     });
     expect(missing.text.split(UNTRUSTED_CLOSE)).toHaveLength(2);
+
+    // Asked for once, it comes back with the next sync, although nothing changed at the source.
+    await fixture.sync(carolId);
+    expect((await callTool(carol, "get_note", { path: `${TRAP_FOLDER}/Trap.md` })).text).toContain("CAROL-TRAP: a trap note.");
   });
 
   it("tells the status: source, shared folders, readable notes and the last sync", async () => {

@@ -9,9 +9,9 @@ import type { Queryable } from "@softure-ai/db";
 import type { FileStorage } from "@softure-ai/files";
 import type { Embedder } from "@softure-ai/llm";
 import { createAccountNoteStorage } from "../storage/note-storage.ts";
-import { requestSync } from "../sync/sync-store.ts";
+import { forgetMissingCopies } from "../sync/missing-copies.ts";
 import { decodeNoteText } from "../toc/note-text.ts";
-import { acquireIndexLease, clearIndexFailure, deleteNoteVersion, listPendingNotes, recordIndexFailure, releaseIndexLease, replaceNotePassages, type IndexedPassage, type PendingNote } from "./index-store.ts";
+import { acquireIndexLease, clearIndexFailure, listPendingNotes, recordIndexFailure, releaseIndexLease, replaceNotePassages, type IndexedPassage, type PendingNote } from "./index-store.ts";
 import { describePassage, splitIntoPassages, type Passage } from "./split-into-passages.ts";
 
 export interface IndexLimits {
@@ -183,18 +183,4 @@ async function readNotes(ctx: IndexContext, userId: string, pending: readonly Pe
     read.push({ note, passages });
   }
   return { read, missing };
-}
-
-/**
- * A copy missing from the store has nothing to index. Its row goes (its passages with it), so search never answers a
- * note that cannot be read, and a full sync is asked for: the source's cursor has not moved, so only a sync that
- * compares everything copies the note again.
- */
-async function forgetMissingCopies(ctx: IndexContext, userId: string, missing: readonly PendingNote[]): Promise<void> {
-  let hasForgotten = false;
-  for (const note of missing) {
-    if (await deleteNoteVersion(ctx.db, { userId, path: note.path, version: note.version })) hasForgotten = true;
-  }
-  // A row a sync removed meanwhile was not lost: its note left the source or the picks, nothing is to copy again.
-  if (hasForgotten) await requestSync(ctx.db, { userId, now: ctx.clock.now(), resetCursor: true });
 }

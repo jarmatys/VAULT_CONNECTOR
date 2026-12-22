@@ -171,7 +171,15 @@ docker compose exec -T postgres pg_dump -U postgres -Fc vaultconnector > vaultco
 
 Restore into a fresh stack: start only `postgres` (`docker compose up -d --wait postgres`), then
 `docker compose exec -T postgres pg_restore -U postgres -d vaultconnector --clean --if-exists < vaultconnector-<date>.dump`,
-then `docker compose up -d --wait`. Keep `.env` with the backup: without `VAULT_STORAGE_KEY_SECRET` and
+then have the worker copy the notes again, since the database lists copies that the new, empty note store does not hold:
+
+```bash
+docker compose exec -T postgres psql -U postgres -d vaultconnector -c \
+  "BEGIN; DELETE FROM vault.notes; UPDATE vault.sources SET synced_cursor = NULL, sync_requested_at = now(); COMMIT;"
+```
+
+and start the rest with `docker compose up -d --wait`. Skip that command only if you restored the `storage-data` volume
+too. Run it as well when the note store alone was lost. Keep `.env` with the backup: without `VAULT_STORAGE_KEY_SECRET` and
 `VAULT_SOURCE_KEYS` the stored copies and sealed bucket keys cannot be read.
 
 ## Troubleshooting
