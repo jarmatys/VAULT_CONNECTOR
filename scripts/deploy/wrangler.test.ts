@@ -133,7 +133,6 @@ describe("readRequiredSecrets and findMissingSecrets", () => {
       "STRIPE_SECRET_KEY",
       "STRIPE_WEBHOOK_SECRET",
       "ALERTS_MAIL_TO",
-      "ADMIN_EMAILS",
       "OTEL_EXPORTER_OTLP_ENDPOINT",
       "OTEL_EXPORTER_OTLP_HEADERS",
     ]);
