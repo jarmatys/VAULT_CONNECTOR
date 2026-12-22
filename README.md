@@ -26,7 +26,7 @@ connector; [content/docs/chatgpt.md](content/docs/chatgpt.md) shows how to add i
 | | Self-hosted | Hosted |
 |---|---|---|
 | Price | free | paid subscription |
-| Runs on | your own server (Docker Compose) | our servers in the EU |
+| Runs on | your own server (Docker Compose) | Cloudflare, with storage and the database in the EU |
 | Code | this repository | this repository |
 | Listed in assistants' connector directories | no | yes |
 

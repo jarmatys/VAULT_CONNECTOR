@@ -298,3 +298,64 @@ describe("checking a saved link", () => {
     expect(await source.getCursor()).toMatchObject({ ok: false, error: "source.disconnected" });
   });
 });
+
+describe("a person who loses access to the repository while the App stays installed", () => {
+  it("is disconnected at the next check, and their sync reads nothing more", async () => {
+    const linked = await linkAs(aliceId, ALICE);
+    if (!linked.ok) throw new Error(linked.error);
+    expect(linked.value.githubUserId).toBe(ALICE.id);
+    expect(await createAccountGithubSource(ctx, linked.value).getCursor()).toMatchObject({ ok: true });
+
+    github.revokeAccess(ALICE.id);
+
+    const source = createAccountGithubSource(ctx, linked.value);
+    expect(await source.getCursor()).toMatchObject({ ok: false, error: "source.disconnected" });
+    expect(await source.listTree()).toMatchObject({ ok: false, error: "source.disconnected" });
+    expect(await source.readFile({ path: "Index.md", version: "a".repeat(40) })).toMatchObject({ ok: false, error: "source.disconnected" });
+    expect(await checkGithubSource(ctx, linked.value)).toMatchObject({ status: "disconnected" });
+  });
+
+  it("leaves a colleague of the same installation connected", async () => {
+    const linked = await linkAs(aliceId, ALICE);
+    if (!linked.ok) throw new Error(linked.error);
+    github.revokeAccess(MALLORY.id);
+    expect(await checkGithubSource(ctx, linked.value)).toMatchObject({ status: "connected" });
+  });
+
+  it("asks a source that names no person to connect again", async () => {
+    const linked = await linkAs(aliceId, ALICE);
+    if (!linked.ok) throw new Error(linked.error);
+    const unnamed = { ...linked.value, githubUserId: null };
+    expect(await createAccountGithubSource(ctx, unnamed).getCursor()).toMatchObject({ ok: false, error: "source.disconnected" });
+  });
+
+  it.each([
+    ["their GitHub account is gone", "/user/1001", 404, {}, "source.disconnected", "disconnected"],
+    ["GitHub limits the App's requests", "/user/1001", 403, { "retry-after": "60" }, "source.rate_limited", "connected"],
+    ["GitHub refuses to say", "/repos/alice/notes/collaborators/person-1001/permission", 403, {}, "source.unexpected", "connected"],
+    ["GitHub is down", "/repos/alice/notes/collaborators/person-1001/permission", 503, {}, "source.unavailable", "connected"],
+  ])("reads nothing when %s", async (_case, path, status, headers: Record<string, string>, error, stored) => {
+    const linked = await linkAs(aliceId, ALICE);
+    if (!linked.ok) throw new Error(linked.error);
+    const fetch: FetchFunction = (input, init) =>
+      new URL(input.toString()).pathname === path ? Promise.resolve(Response.json({ message: "refused" }, { status, headers })) : github.fetch(input, init);
+    const cursor = await createAccountGithubSource({ settings: github.settings, fetch }, linked.value).getCursor();
+    expect(!cursor.ok && cursor.error).toBe(error);
+    expect((await checkGithubSource({ ...ctx, fetch }, linked.value)).status).toBe(stored);
+  });
+
+  it("asks by the repository's id once it was renamed", async () => {
+    const linked = await linkAs(aliceId, ALICE);
+    if (!linked.ok) throw new Error(linked.error);
+    const seen: string[] = [];
+    const fetch: FetchFunction = (input, init) => {
+      const path = new URL(input.toString()).pathname;
+      if (path.endsWith("/permission")) seen.push(path);
+      if (path === "/repos/alice/notes/collaborators/person-1001/permission") return Promise.resolve(new Response(null, { status: 301 }));
+      if (path === "/repositories/501/collaborators/person-1001/permission") return Promise.resolve(Response.json({ permission: "none" }));
+      return github.fetch(input, init);
+    };
+    expect(await createAccountGithubSource({ settings: github.settings, fetch }, linked.value).getCursor()).toMatchObject({ ok: false, error: "source.disconnected" });
+    expect(seen).toEqual(["/repos/alice/notes/collaborators/person-1001/permission", "/repositories/501/collaborators/person-1001/permission"]);
+  });
+});

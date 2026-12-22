@@ -47,7 +47,7 @@ function createSyncSource(host: string): StoredHeadlessSyncSource {
   };
 }
 
-const GITHUB_SOURCE: StoredGithubSource = { ...BASE, kind: "github", installationId: 1, repositoryId: 2, repositoryFullName: "alice/notes", defaultBranch: "main" };
+const GITHUB_SOURCE: StoredGithubSource = { ...BASE, kind: "github", installationId: 1, githubUserId: 1001, repositoryId: 2, repositoryFullName: "alice/notes", defaultBranch: "main" };
 
 function createOpener(input: { readonly s3?: S3SourceSettings; readonly headlessSync?: HeadlessSyncSourceSettings } = {}) {
   const settings: SourceOpenerSettings = {

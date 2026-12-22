@@ -51,7 +51,7 @@ describe("the folder picker", () => {
   });
 
   it("shows the vault's folders with note counts and nothing ticked, then the account's picks", async () => {
-    await saveGithubSource(database.db, { userId: aliceId, installationId, repository: NOTES, now: NOW });
+    await saveGithubSource(database.db, { userId: aliceId, installationId, githubUserId: 1001, repository: NOTES, now: NOW });
 
     const first = await load();
     if (first.kind !== "ready") throw new Error(`expected ready, got ${first.kind}`);
@@ -71,20 +71,20 @@ describe("the folder picker", () => {
   });
 
   it("says the source is disconnected once the App is removed on GitHub", async () => {
-    await saveGithubSource(database.db, { userId: aliceId, installationId, repository: NOTES, now: NOW });
+    await saveGithubSource(database.db, { userId: aliceId, installationId, githubUserId: 1001, repository: NOTES, now: NOW });
     github.app.uninstall(installationId);
     expect(await load()).toMatchObject({ kind: "disconnected" });
   });
 
   it("names a source failure, and says when this instance has no GitHub App", async () => {
-    await saveGithubSource(database.db, { userId: aliceId, installationId, repository: NOTES, now: NOW });
+    await saveGithubSource(database.db, { userId: aliceId, installationId, githubUserId: 1001, repository: NOTES, now: NOW });
     github.app.failNext("unavailable");
     expect(await load()).toMatchObject({ kind: "failed", error: "source.unavailable" });
     expect(await load(null)).toEqual({ kind: "unconfigured" });
   });
 
   it("asks to reconnect, not to configure the instance, when a stored source does not open", async () => {
-    await saveGithubSource(database.db, { userId: aliceId, installationId, repository: NOTES, now: NOW });
+    await saveGithubSource(database.db, { userId: aliceId, installationId, githubUserId: 1001, repository: NOTES, now: NOW });
     const picker = await loadFolderPicker(database.db, () => err("vault.source_credentials_unreadable"), aliceId);
     expect(picker).toMatchObject({ kind: "reconnect" });
     expect(await loadFolderPicker(database.db, () => err("vault.source_location_refused"), aliceId)).toMatchObject({ kind: "reconnect" });

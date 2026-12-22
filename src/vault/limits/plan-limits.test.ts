@@ -54,7 +54,7 @@ function handlers(caps?: NoteCaps) {
 }
 
 async function connect(files: Record<string, string>): Promise<FakeSource> {
-  const stored = await saveGithubSource(database.db, { userId, installationId: 7, repository: { id: 501, fullName: "alice/notes", defaultBranch: "main" }, now: T0 });
+  const stored = await saveGithubSource(database.db, { userId, installationId: 7, githubUserId: 1001, repository: { id: 501, fullName: "alice/notes", defaultBranch: "main" }, now: T0 });
   const source = createFakeSource(files);
   sources.set(stored.id, source);
   expect((await saveSharedFolders(database.db, { userId, paths: ["Work"], knownFolders: new Set(["Work"]), now: T0 })).ok).toBe(true);

@@ -13,6 +13,7 @@ export const MAX_NOTE_BYTES = 1024 * 1024;
 
 /** The `path` column's limit, in characters. */
 const MAX_PATH_LENGTH = 1024;
+const MAX_PATH_BYTES = 2_048;
 
 export interface SyncCopy {
   readonly path: string;
@@ -112,9 +113,12 @@ export function isEmptyPlan(plan: SyncPlan): boolean {
   return plan.copies.length === 0 && plan.removals.length === 0;
 }
 
-/** Whether the notes table can hold the path: a length it allows, no empty segment, no NUL. */
+/**
+ * Whether the notes table can hold the path: a length it allows, also in bytes (its key's index holds about 2,700), no
+ * empty segment, no NUL. One path it refuses would stop the whole account's sync.
+ */
 function isStorablePath(path: string): boolean {
-  return [...path].length <= MAX_PATH_LENGTH && !path.includes("\u0000") && path.split("/").every((segment) => segment !== "");
+  return [...path].length <= MAX_PATH_LENGTH && new TextEncoder().encode(path).byteLength <= MAX_PATH_BYTES && !path.includes("\u0000") && path.split("/").every((segment) => segment !== "");
 }
 
 function isHidden(path: string): boolean {

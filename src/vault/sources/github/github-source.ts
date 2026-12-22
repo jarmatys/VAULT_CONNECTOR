@@ -6,11 +6,12 @@
 import { ok, requestBytes, requestJson, type FetchFunction, type HttpBytesFailure, type HttpJsonFailure, type Ok } from "@softure-ai/core";
 import { z } from "zod";
 import { keepFirstSuccess } from "../listing.ts";
+import { createIdentifiedFetch } from "../../../lib/identified-fetch.ts";
 import { watchRefusals, type WatchedFetch } from "./rate-limit.ts";
 import { toSourceFailure, type SourceChange, type SourceErrorCode, type SourceFile, type SourceResult, type VaultSource } from "../source.ts";
 
 const GITHUB_API_URL = "https://api.github.com";
-const API_VERSION = "2022-11-28";
+export const API_VERSION = "2022-11-28";
 
 /** GitHub lists at most 300 files of a comparison; at the cap the list may be cut, so the caller resyncs. */
 export const COMPARE_FILE_CAP = 300;
@@ -60,7 +61,7 @@ const compareSchema = z.object({
 });
 
 /** What GitHub answers for a repository that was renamed or moved. */
-const MOVED_STATUSES: ReadonlySet<number> = new Set([301, 302, 307, 308]);
+export const MOVED_STATUSES: ReadonlySet<number> = new Set([301, 302, 307, 308]);
 
 /** Git modes of entries that are not plain files: symlinks (120000) and submodules (160000). */
 const NON_FILE_MODES: ReadonlySet<string> = new Set(["120000", "160000"]);
@@ -69,7 +70,7 @@ export function createGithubSource(options: GithubSourceOptions): VaultSource {
   const apiUrl = (options.apiUrl ?? GITHUB_API_URL).replace(/\/+$/, "");
   let repositoryPath = `${apiUrl}/repos/${options.repository.fullName.split("/").map(encodeURIComponent).join("/")}`;
   const readToken = keepFirstSuccess(options.getToken);
-  const { fetch: baseFetch } = options;
+  const baseFetch = createIdentifiedFetch(options.fetch);
 
   /**
    * One call to the repository, its answer watched for a rate limit. A renamed or
@@ -169,7 +170,7 @@ function toChange(entry: z.output<typeof compareSchema>["files"][number]): Sourc
 }
 
 /** core's HTTP failure as a source code: 404 not found, 401/403 disconnected unless the 403 is a rate limit. */
-function toFailure(answer: HttpJsonFailure | HttpBytesFailure, watched: WatchedFetch): SourceResult<never> {
+export function toFailure(answer: HttpJsonFailure | HttpBytesFailure, watched: WatchedFetch): SourceResult<never> {
   if (answer.status === 404 || answer.status === 409) return toSourceFailure("source.not_found");
   const wait = watched.readRateLimitWait();
   if (wait !== undefined) return toSourceFailure("source.rate_limited", wait);

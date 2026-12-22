@@ -11,7 +11,8 @@ folders you picked, never writes, and never reaches another account's notes.** T
 ## What is stored
 
 - **Your account:** email, a password hash (or your GitHub identity), and the consent you gave when registering.
-- **Your source:** which repository, bucket or Dropbox folder you connected. A bucket's key pair and a Dropbox token
+- **Your source:** which repository, bucket or Dropbox folder you connected, and the id of the GitHub account a repository is
+  connected with. A bucket's key pair and a Dropbox token
   are stored only encrypted, as are the session and the vault key of a vault in Obsidian Sync, and only the part of
   the app that reads your source can open them. Your Obsidian password is never stored.
 - **The copy:** the notes of the folders you picked, in a separate area per account whose name is derived from a

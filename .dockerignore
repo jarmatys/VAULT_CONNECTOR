@@ -12,3 +12,6 @@ coverage
 .open-next
 .wrangler
 .env.e2e
+# Database backups made as docs/self-hosting.md says: accounts and note text. And the key that opens the backups.
+*.dump
+*.key

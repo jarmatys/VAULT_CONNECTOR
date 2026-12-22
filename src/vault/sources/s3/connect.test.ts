@@ -141,7 +141,7 @@ describe("connecting an S3 bucket", () => {
   });
 
   it("keeps picks for new keys to the same location and drops them for another location or kind", async () => {
-    await saveGithubSource(database.db, { userId: aliceId, installationId: 7, repository: { id: 501, fullName: "alice/notes", defaultBranch: "main" }, now: clock.now() });
+    await saveGithubSource(database.db, { userId: aliceId, installationId: 7, githubUserId: 1001, repository: { id: 501, fullName: "alice/notes", defaultBranch: "main" }, now: clock.now() });
     await pick(aliceId, ["Work"]);
     await connect(aliceId);
     expect(await listSharedFolders(database.db, aliceId)).toEqual([]);
@@ -152,7 +152,7 @@ describe("connecting an S3 bucket", () => {
     await connect(aliceId, { prefix: "other" });
     expect(await listSharedFolders(database.db, aliceId)).toEqual([]);
     await pick(aliceId, ["Work"]);
-    await saveGithubSource(database.db, { userId: aliceId, installationId: 7, repository: { id: 501, fullName: "alice/notes", defaultBranch: "main" }, now: clock.now() });
+    await saveGithubSource(database.db, { userId: aliceId, installationId: 7, githubUserId: 1001, repository: { id: 501, fullName: "alice/notes", defaultBranch: "main" }, now: clock.now() });
     expect(await listSharedFolders(database.db, aliceId)).toEqual([]);
     expect(await findSource(database.db, aliceId)).toMatchObject({ kind: "github", repositoryFullName: "alice/notes" });
   });

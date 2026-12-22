@@ -27,6 +27,7 @@ export const legalEn = {
     firstVersion: "First version.",
     privacyPolicyWorkersAi:
       "Names where the meaning data of notes and of search queries is computed: Cloudflare Workers AI. Says what is kept for a vault connected from Obsidian Sync, and that no password of it is.",
+    privacyPolicyGithubReader: "Says that the id of the GitHub account that connects a repository is kept, to check that it may still read it.",
   },
   privacyPolicy: {
     title: "Privacy policy",
@@ -40,7 +41,7 @@ export const legalEn = {
         paragraphs: ["We store only what the service needs to work:"],
         items: [
           "Account data: your email address, a hash of your password (never the password itself) or the id of the GitHub account you sign in with, and your sessions.",
-          "Your vault source: which repository, bucket, folder or synced vault you connected, and the read-only access you granted to it, kept encrypted and used only to copy your picked folders. For a vault in Obsidian Sync that access is a session of your Obsidian account and the vault's key; your account password and the vault's encryption password are never stored, and an end-to-end vault's encryption password never leaves your browser.",
+          "Your vault source: which repository, bucket, folder or synced vault you connected, for a repository the id of the GitHub account you connected it with (to check that it may still read it), and the read-only access you granted to it, kept encrypted and used only to copy your picked folders. For a vault in Obsidian Sync that access is a session of your Obsidian account and the vault's key; your account password and the vault's encryption password are never stored, and an end-to-end vault's encryption password never leaves your browser.",
           "Copies of the folders you picked: the notes in them, and nothing from folders you did not pick. Nothing is copied before you pick a folder.",
           "The search index of those notes: passages of their text with keyword and meaning (embedding) data, so your assistant can search them.",
           "Your assistant connections: the apps you connected and their access tokens, kept as hashes.",

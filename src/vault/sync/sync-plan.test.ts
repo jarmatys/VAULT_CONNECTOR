@@ -48,6 +48,13 @@ describe("the plan's caps", () => {
     expect(none).toMatchObject({ copies: [], skippedOverLimit: 4 });
   });
 
+  it("skips a path too long for the notes' index, and copies the rest", () => {
+    const long = `Work/${"\u6f22".repeat(1_000)}.md`;
+    const plan = planSync({ files: [file(long), file("Work/A.md")], picks: ["Work"], copies: NONE });
+    expect(plan.copies.map((copy) => copy.path)).toEqual(["Work/A.md"]);
+    expect(plan.skippedNotNote).toBe(1);
+  });
+
   it("does not count unpicked notes, non-notes or oversized notes as over the cap", () => {
     const files = [...FILES, file("Personal/X.md"), file("Work/pic.png"), file("Work/Huge.md", 2 * 1024 * 1024)];
     const plan = planSync({ files, picks: ["Work"], copies: NONE, caps: { maxNotes: 4, maxBytes: null } });

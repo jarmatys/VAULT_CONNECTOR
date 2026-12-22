@@ -137,7 +137,7 @@ describe("deleting an account", () => {
   it("leaves no copy when it lands while a sync step is reading a note", async () => {
     const carolId = await fixture.createAccount("carol@example.com");
     const source = createFakeSource({ "Work/A.md": "CAROL one", "Work/B.md": "CAROL two" });
-    const stored = await saveGithubSource(ctx.db, { userId: carolId, installationId: 9, repository: { id: 77, fullName: "carol/notes", defaultBranch: "main" }, now: fixture.clock.now() });
+    const stored = await saveGithubSource(ctx.db, { userId: carolId, installationId: 9, githubUserId: 1001, repository: { id: 77, fullName: "carol/notes", defaultBranch: "main" }, now: fixture.clock.now() });
     await saveSharedFolders(ctx.db, { userId: carolId, paths: ["Work"], knownFolders: new Set(["Work"]), now: fixture.clock.now() });
     const readFile = source.readFile.bind(source);
     let isDeleted = false;
@@ -253,7 +253,7 @@ describe("exporting an account", () => {
       copiedNotes: { path: string; indexedAt: string | null }[];
       syncRuns: { status: string }[];
     };
-    expect(vaultPart.source).toMatchObject({ kind: "github", status: "connected", repository: "example/vault-1", branch: "main" });
+    expect(vaultPart.source).toMatchObject({ kind: "github", status: "connected", repository: "example/vault-1", branch: "main", githubUserId: 1001 });
     expect(vaultPart.sharedFolders.map(({ path }) => path)).toEqual(["Work"]);
     expect(vaultPart.copiedNotes.map(({ path }) => path)).toEqual(["Work/Clients/Acme.md", "Work/Plan.md"]);
     expect(vaultPart.copiedNotes.every(({ indexedAt }) => indexedAt !== null)).toBe(true);

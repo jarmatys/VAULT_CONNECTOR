@@ -34,7 +34,7 @@ export async function loadAndIndexNotes(ctx: HitRateContext, userId: string, not
   const clock = ctx.clock ?? createTestClock(new Date("2026-11-17T12:00:00Z"));
   const storage = createAccountNoteStorage(ctx.storage, ctx.keySecret, userId);
   const repository = { id: 501, fullName: "example/fixture", defaultBranch: "main" };
-  if ((await findSource(ctx.db, userId)) === null) await saveGithubSource(ctx.db, { userId, installationId: 7, repository, now: clock.now() });
+  if ((await findSource(ctx.db, userId)) === null) await saveGithubSource(ctx.db, { userId, installationId: 7, githubUserId: 1001, repository, now: clock.now() });
   for (const note of notes) {
     const bytes = new TextEncoder().encode(note.text);
     await storage.putNote(note.path, bytes);

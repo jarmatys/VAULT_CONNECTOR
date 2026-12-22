@@ -55,7 +55,7 @@ const handlers = () =>
   });
 
 async function connect(userId: string): Promise<FakeSource> {
-  const stored = await saveGithubSource(database.db, { userId, installationId: 7, repository: REPOSITORY, now: clock.now() });
+  const stored = await saveGithubSource(database.db, { userId, installationId: 7, githubUserId: 1001, repository: REPOSITORY, now: clock.now() });
   const source = createFakeSource({ "Work/Plan.md": "# Plan" });
   sources.set(stored.id, source);
   const saved = await saveSharedFolders(database.db, { userId, paths: ["Work"], knownFolders: new Set(["Work"]), now: clock.now() });

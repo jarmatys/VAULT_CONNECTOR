@@ -13,14 +13,22 @@ export interface FakeGithub {
   readonly signIn: FakeGithubProvider;
   readonly fetch: FetchFunction;
   readonly settings: ConfiguredGithubSettings;
+  /** The person loses their access to every repository, while the App stays installed on it. */
+  revokeAccess(personId: number): void;
 }
 
 export function createFakeGithub(options: Pick<FakeGithubAppOptions, "permissions" | "setupUrl"> = {}): FakeGithub {
   const signIn = createFakeGithubProvider();
   const fetchSignIn = signIn.fetch;
   const app = createFakeGithubApp({ ...options, slug: "vault-test-app", resolveUserId: (token) => resolveUserId(fetchSignIn, token) });
+  const revoked = new Set<number>();
   const fetch: FetchFunction = (input, init) => {
     const url = new URL(typeof input === "string" ? input : input.toString());
+    if (url.hostname === "api.github.com" && !new Headers(init.headers).has("user-agent")) {
+      return Promise.resolve(new Response("Request forbidden by administrative rules. Please make sure your request has a User-Agent header.", { status: 403 }));
+    }
+    const access = answerReaderAccess(url.pathname, revoked);
+    if (access !== null) return Promise.resolve(access);
     return SIGN_IN_PATHS.has(`${url.origin}${url.pathname}`) ? signIn.fetch(input, init) : app.fetch(input, init);
   };
   const env = signIn.env;
@@ -30,8 +38,18 @@ export function createFakeGithub(options: Pick<FakeGithubAppOptions, "permission
     app,
     signIn,
     fetch,
+    revokeAccess: (personId) => void revoked.add(personId),
     settings: { kind: "configured", appId: app.credentials.appId, slug: app.slug, privateKey: app.credentials.privateKey, clientId, clientSecret },
   };
+}
+
+/** A person by account id and their permission on a repository; the login names the id, so a revoked one is recognised. */
+function answerReaderAccess(path: string, revoked: ReadonlySet<number>): Response | null {
+  const user = /^\/user\/(\d+)$/.exec(path);
+  if (user !== null) return Response.json({ id: Number(user[1]), login: `person-${user[1] ?? ""}` });
+  const permission = /^\/repos\/[^/]+\/[^/]+\/collaborators\/person-(\d+)\/permission$/.exec(path);
+  if (permission === null) return null;
+  return Response.json({ permission: revoked.has(Number(permission[1])) ? "none" : "read" });
 }
 
 /** A GitHub person of the fake sign-in. */

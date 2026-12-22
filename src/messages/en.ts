@@ -123,7 +123,7 @@ export const en = {
     unconfigured: "This instance has no GitHub App set up for vault sources, so a repository cannot be connected yet.",
     connectTitle: "Connect a GitHub repository",
     connectBody:
-      "You install our GitHub App on one repository, the one with your vault, with read-only access to its contents. GitHub then asks you to confirm it is you.",
+      "You install our GitHub App on one repository, the one with your vault, with read-only access to its contents. GitHub then asks you to confirm it is you. If the App is installed already and GitHub does not bring you back here, uninstall it in your GitHub settings and connect again.",
     connectAction: "Connect on GitHub",
     connectedTitle: "Connected",
     connectedBody: "Your vault is read from {source}.",
@@ -132,7 +132,7 @@ export const en = {
     disconnectedLine: "{source}: {reason}",
     disconnectedTitle: "Disconnected",
     disconnectedBody:
-      "GitHub no longer lets us read this repository: the App was removed, suspended or no longer has the repository. Connect it again to carry on.",
+      "GitHub no longer lets us read this repository: the App was removed, suspended or no longer has the repository, or your GitHub account can no longer read it. A vault connected before that was checked has to be connected once more. Connect it again to carry on. If GitHub does not bring you back here, uninstall the App in your GitHub settings first.",
     reconnectAction: "Connect again",
     disconnectAction: "Disconnect",
     disconnectNote: "Disconnecting forgets the repository here. To revoke the access on GitHub too, uninstall the App in your GitHub settings.",
