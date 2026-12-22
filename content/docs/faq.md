@@ -39,7 +39,7 @@ it. See [Privacy and security](/docs/privacy-and-security).
 ## How do I stop sharing?
 
 Unpick a folder to remove its notes from the copy, disconnect an assistant on **Connect Claude**, or delete your
-account on **Account**, which removes the copies, the index and every token.
+account on **Your data**, which removes the copies, the index and every token.
 
 ## Can I run it myself?
 
