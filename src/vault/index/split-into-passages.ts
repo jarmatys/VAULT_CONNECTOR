@@ -2,6 +2,7 @@
 // characters, a paragraph longer than the hard limit cut at a space. Each passage keeps the heading path it sits
 // under, so a hit can say where in the note it is, and so the embedding of a short passage still knows its topic.
 // Frontmatter is left out: it is metadata, not the note's text.
+import { readHeading, type Heading } from "../toc/heading.ts";
 
 export interface Passage {
   /** 0, 1, 2… in note order. */
@@ -25,7 +26,6 @@ const DEFAULT_PASSAGE_LIMITS: PassageLimits = { targetChars: 1_000, maxChars: 1_
 /** The `heading` column's limit: a longer heading path is cut, never refused. */
 const MAX_HEADING_LENGTH = 2_000;
 
-const HEADING = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
 const FENCE = /^\s*(```|~~~)/;
 
 interface Section {
@@ -71,18 +71,17 @@ function stripFrontmatter(markdown: string): string {
 
 function readSections(text: string): Section[] {
   const sections: Section[] = [{ heading: "", lines: [] }];
-  const path: { level: number; title: string }[] = [];
+  const path: Heading[] = [];
   let inFence = false;
   for (const line of text.split("\n")) {
     if (FENCE.test(line)) inFence = !inFence;
-    const match = inFence ? null : HEADING.exec(line);
-    if (match === null) {
+    const heading = inFence ? null : readHeading(line);
+    if (heading === null) {
       sections[sections.length - 1]?.lines.push(line);
       continue;
     }
-    const level = match[1]?.length ?? 1;
-    while (path.length > 0 && (path[path.length - 1]?.level ?? 0) >= level) path.pop();
-    path.push({ level, title: match[2] ?? "" });
+    while (path.length > 0 && (path[path.length - 1]?.level ?? 0) >= heading.level) path.pop();
+    path.push(heading);
     sections.push({ heading: path.map((entry) => entry.title).join(" > ").slice(0, MAX_HEADING_LENGTH), lines: [] });
   }
   return sections;

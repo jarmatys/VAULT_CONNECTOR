@@ -3,6 +3,7 @@
 // frontmatter `description`, else `summary`. Tags and aliases: the frontmatter lists (`tags: [a, b]`, a block list,
 // or a single or comma-separated value), tags without a leading `#`. Only these keys of the frontmatter are read, by a
 // small reader of the YAML subset notes use; anything else in it is ignored, never evaluated. Note text is data.
+import { readHeading } from "./heading.ts";
 
 export interface NoteToc {
   readonly title: string;
@@ -82,7 +83,8 @@ function unquote(value: string): string {
     return trimmed.slice(1, -1).trim();
   }
   // A comment after a plain value.
-  return trimmed.replace(/\s+#.*$/, "");
+  const comment = trimmed.search(/\s#/);
+  return comment === -1 ? trimmed : trimmed.slice(0, comment).trimEnd();
 }
 
 function readScalar(value: FrontmatterValue | undefined): string | undefined {
@@ -104,8 +106,8 @@ function readFirstHeading(body: string): string | undefined {
   for (const line of body.split("\n")) {
     if (/^\s*(```|~~~)/.test(line)) isInFence = !isInFence;
     if (isInFence) continue;
-    const match = /^#\s+(.+?)\s*#*\s*$/.exec(line);
-    if (match?.[1] !== undefined && match[1] !== "") return match[1];
+    const heading = readHeading(line);
+    if (heading?.level === 1) return heading.title;
   }
   return undefined;
 }
