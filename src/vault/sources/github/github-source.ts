@@ -3,7 +3,7 @@
 // (`git/trees/{tree}?recursive=1`), one blob at a time (`git/blobs/{sha}`, raw) and the difference between two
 // commits (`compare/{base}...{head}`). Every call is bounded, so a sync can stop between two of them and resume, and a
 // file is read on its own, never a whole archive (the 128 MB isolate on Workers; research of account-connects-git-source).
-import { ok, requestBytes, requestJson, type FetchFunction, type HttpBytesFailure, type HttpJsonFailure } from "@softure-ai/core";
+import { ok, requestBytes, requestJson, type FetchFunction, type HttpBytesFailure, type HttpJsonFailure, type Ok } from "@softure-ai/core";
 import { z } from "zod";
 import { keepFirstSuccess } from "../listing.ts";
 import { toSourceFailure, type SourceChange, type SourceErrorCode, type SourceFile, type SourceResult, type VaultSource } from "../source.ts";
@@ -20,6 +20,8 @@ const DEFAULT_MAX_FILE_BYTES = 25 * 1024 * 1024;
 export interface GithubRepositoryRef {
   /** `owner/name`. */
   readonly fullName: string;
+  /** GitHub's id, which survives a rename: used once the name answers with a redirect. */
+  readonly id?: number;
   readonly branch: string;
 }
 
@@ -56,26 +58,47 @@ const compareSchema = z.object({
     .default([]),
 });
 
+/** What GitHub answers for a repository that was renamed or moved. */
+const MOVED_STATUSES: ReadonlySet<number> = new Set([301, 302, 307, 308]);
+/** GitHub's limit starts again every hour; a longer wait is a wrong clock. */
+const MAX_RESET_WAIT_SECONDS = 3_600;
+
 /** Git modes of entries that are not plain files: symlinks (120000) and submodules (160000). */
 const NON_FILE_MODES: ReadonlySet<string> = new Set(["120000", "160000"]);
 
 export function createGithubSource(options: GithubSourceOptions): VaultSource {
   const apiUrl = (options.apiUrl ?? GITHUB_API_URL).replace(/\/+$/, "");
-  const repositoryPath = `${apiUrl}/repos/${options.repository.fullName.split("/").map(encodeURIComponent).join("/")}`;
+  let repositoryPath = `${apiUrl}/repos/${options.repository.fullName.split("/").map(encodeURIComponent).join("/")}`;
   const readToken = keepFirstSuccess(options.getToken);
+  const { fetch: baseFetch = globalThis.fetch } = options;
+
+  /**
+   * One call to the repository with the answer's headers beside it, which tell a rate limit from a refusal. A renamed or
+   * moved repository answers a redirect, which core never follows: the call is made again by the repository's id.
+   */
+  async function call<T>(
+    path: string,
+    send: (url: string, fetch: FetchFunction) => Promise<Ok<T> | HttpJsonFailure | HttpBytesFailure>,
+  ): Promise<SourceResult<T>> {
+    let headers: Headers | null = null;
+    const fetch: FetchFunction = async (input, init) => {
+      const response = await baseFetch(input, init);
+      headers = response.headers;
+      return response;
+    };
+    let answer = await send(`${repositoryPath}${path}`, fetch);
+    if (!answer.ok && answer.status !== null && MOVED_STATUSES.has(answer.status) && options.repository.id !== undefined) {
+      repositoryPath = `${apiUrl}/repositories/${String(options.repository.id)}`;
+      answer = await send(`${repositoryPath}${path}`, fetch);
+    }
+    return answer.ok ? answer : toFailure(answer, headers);
+  }
 
   async function getJson<S extends z.ZodType>(path: string, schema: S): Promise<SourceResult<z.output<S>>> {
     const accessToken = await readToken();
     if (!accessToken.ok) return accessToken;
-    const answer = await requestJson({
-      url: `${repositoryPath}${path}`,
-      headers: { accept: "application/vnd.github+json", authorization: `Bearer ${accessToken.value}`, "x-github-api-version": API_VERSION },
-      schema,
-      readHeaders: ["x-ratelimit-remaining"],
-      ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
-    });
-    if (!answer.ok) return toFailure(answer);
-    return ok(answer.value.body);
+    const headers = { accept: "application/vnd.github+json", authorization: `Bearer ${accessToken.value}`, "x-github-api-version": API_VERSION };
+    return call(path, (url, fetch) => requestJson({ url, headers, schema, fetch }));
   }
 
   async function readHead(): Promise<SourceResult<{ readonly sha: string; readonly treeSha: string }>> {
@@ -108,15 +131,12 @@ export function createGithubSource(options: GithubSourceOptions): VaultSource {
     async readFile(file) {
       const accessToken = await readToken();
       if (!accessToken.ok) return accessToken;
-      const answer = await requestBytes({
-        url: `${repositoryPath}/git/blobs/${encodeURIComponent(file.version)}`,
-        headers: { authorization: `Bearer ${accessToken.value}`, "x-github-api-version": API_VERSION },
-        accept: "application/vnd.github.raw",
-        maxBytes: options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES,
-        ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
-      });
-      if (!answer.ok) return toFailure(answer);
-      return ok(answer.value.bytes);
+      const headers = { authorization: `Bearer ${accessToken.value}`, "x-github-api-version": API_VERSION };
+      const maxBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
+      const answer = await call(`/git/blobs/${encodeURIComponent(file.version)}`, (url, fetch) =>
+        requestBytes({ url, headers, accept: "application/vnd.github.raw", maxBytes, fetch }),
+      );
+      return answer.ok ? ok(answer.value.bytes) : answer;
     },
 
     async listChangesSince(cursor) {
@@ -154,16 +174,33 @@ function toChange(entry: z.output<typeof compareSchema>["files"][number]): Sourc
   }
 }
 
-/** core's HTTP failure as a source code: 404 not found, 401/403 disconnected (403 with no requests left: rate limit). */
-function toFailure(answer: HttpJsonFailure | HttpBytesFailure): SourceResult<never> {
+/**
+ * core's HTTP failure as a source code: 404 not found, 401/403 disconnected. GitHub also answers 403 to a rate limit: the
+ * hourly one with no requests left and the time it starts again, the short-term one with `retry-after`.
+ */
+function toFailure(answer: HttpJsonFailure | HttpBytesFailure, headers: Headers | null): SourceResult<never> {
   if (answer.status === 404 || answer.status === 409) return toSourceFailure("source.not_found");
-  const headers = "headers" in answer ? answer.headers : undefined;
-  const isRateLimitRefusal = answer.status === 403 && headers?.["x-ratelimit-remaining"] === "0";
-  if (answer.error === "core.http_rate_limited" || isRateLimitRefusal) {
+  if (answer.status === 403) {
+    const retryAfter = readSeconds(headers?.get("retry-after"));
+    if (retryAfter !== null) return toSourceFailure("source.rate_limited", retryAfter);
+    if (headers?.get("x-ratelimit-remaining") === "0") return toSourceFailure("source.rate_limited", readResetWait(headers));
+  }
+  if (answer.error === "core.http_rate_limited") {
     return toSourceFailure("source.rate_limited", "retryAfterSeconds" in answer ? answer.retryAfterSeconds : null);
   }
   const code: SourceErrorCode = toCode(answer.error);
   return toSourceFailure(code, "retryAfterSeconds" in answer ? answer.retryAfterSeconds : null);
+}
+
+function readSeconds(value: string | null | undefined): number | null {
+  return value !== null && value !== undefined && /^\d{1,9}$/.test(value) ? Number(value) : null;
+}
+
+/** The wait until the hourly limit starts again (`x-ratelimit-reset`, a time in seconds), at least one second. */
+function readResetWait(headers: Headers): number | null {
+  const reset = headers.get("x-ratelimit-reset");
+  if (reset === null || !/^\d{1,12}$/.test(reset)) return null;
+  return Math.min(MAX_RESET_WAIT_SECONDS, Math.max(1, Number(reset) - Math.floor(Date.now() / 1000)));
 }
 
 function toCode(error: (HttpJsonFailure | HttpBytesFailure)["error"]): SourceErrorCode {

@@ -147,6 +147,7 @@ describe("the git source", () => {
       [{ status: 401, body: {} }, { ok: false, error: "source.disconnected", retryAfterSeconds: null }],
       [{ status: 403, body: {} }, { ok: false, error: "source.disconnected", retryAfterSeconds: null }],
       [{ status: 403, body: {}, headers: { "x-ratelimit-remaining": "0" } }, { ok: false, error: "source.rate_limited", retryAfterSeconds: null }],
+      [{ status: 403, body: {}, headers: { "x-ratelimit-remaining": "4100", "retry-after": "60" } }, { ok: false, error: "source.rate_limited", retryAfterSeconds: 60 }],
       [{ status: 429, body: {}, headers: { "retry-after": "60" } }, { ok: false, error: "source.rate_limited", retryAfterSeconds: 60 }],
       [{ status: 502, body: {} }, { ok: false, error: "source.unavailable", retryAfterSeconds: null }],
       [{ body: { unexpected: true } }, { ok: false, error: "source.unexpected", retryAfterSeconds: null }],
@@ -154,7 +155,39 @@ describe("the git source", () => {
     for (const [answer, expected] of cases) {
       const { source } = createSource({ "/repos/octo%20cat/my-notes/commits/main": answer });
       expect(await source.getCursor()).toEqual(expected);
+      if (answer.status === undefined) continue;
+      // A note's bytes come by another kind of call; its refusals mean the same.
+      const reading = createSource({ "/repos/octo%20cat/my-notes/git/blobs/blob1": answer });
+      expect(await reading.source.readFile({ path: "Index.md", version: "blob1" })).toEqual(expected);
     }
+  });
+
+  it("waits until GitHub's hourly limit starts again", async () => {
+    const reset = String(Math.floor(Date.now() / 1000) + 900);
+    const { source } = createSource({ "/repos/octo%20cat/my-notes/commits/main": { status: 403, body: {}, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset } } });
+    const cursor = await source.getCursor();
+    expect(!cursor.ok && cursor.error).toBe("source.rate_limited");
+    const wait = "retryAfterSeconds" in cursor ? (cursor.retryAfterSeconds ?? 0) : 0;
+    expect(wait).toBeGreaterThan(880);
+    expect(wait).toBeLessThanOrEqual(900);
+  });
+
+  it("goes on by the repository's id once its name answers with a redirect", async () => {
+    const moved = { status: 301, body: { message: "Moved Permanently" }, headers: { location: "https://api.github.test/repositories/77/commits/main" } };
+    const fake = createRepositoryFetch({
+      "/repos/octo/old-name/commits/main": moved,
+      "/repositories/77/commits/main": { body: { sha: HEAD, commit: { tree: { sha: "tree1" } } } },
+      "/repositories/77/git/blobs/blob1": { raw: "# Hello" },
+    });
+    const source = createGithubSource({
+      repository: { id: 77, fullName: "octo/old-name", branch: "main" },
+      getToken: () => Promise.resolve(ok(TOKEN)),
+      fetch: fake.fetch,
+      apiUrl: "https://api.github.test/",
+    });
+    expect(await source.getCursor()).toEqual({ ok: true, value: HEAD });
+    expect((await source.readFile({ path: "Index.md", version: "blob1" })).ok).toBe(true);
+    expect(fake.seen.map((call) => call.url)).toEqual(["/repos/octo/old-name/commits/main", "/repositories/77/commits/main", "/repositories/77/git/blobs/blob1"]);
   });
 
   it("asks for the installation token once per adapter, across the cursor, the tree and every read", async () => {
