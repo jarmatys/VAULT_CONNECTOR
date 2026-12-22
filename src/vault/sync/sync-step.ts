@@ -5,7 +5,7 @@
 import type { Clock, ErrorCode } from "@softure-ai/core";
 import type { Queryable } from "@softure-ai/db";
 import type { FileStorage } from "@softure-ai/files";
-import { listSharedFolders } from "../folders/shared-folders.ts";
+import { isPathShared, listSharedFolders } from "../folders/shared-folders.ts";
 import { NO_CAPS, type NoteCaps } from "../limits/account-limits.ts";
 import type { SourceErrorCode, VaultSource } from "../sources/source.ts";
 import type { SourceOpener, SourceOpenErrorCode } from "../sources/open-source.ts";
@@ -15,7 +15,6 @@ import { extractNoteToc } from "../toc/note-toc.ts";
 import { isEmptyPlan, MAX_NOTE_BYTES, planSync, type SyncPlan } from "./sync-plan.ts";
 import {
   acquireSyncLease,
-  clearSyncRequest,
   countStep,
   createRun,
   dropItem,
@@ -32,6 +31,7 @@ import {
   releaseSyncLease,
   requestSync,
   takeItems,
+  takeSyncRequest,
   type SyncItem,
   type SyncRun,
   type SyncTrigger,
@@ -91,8 +91,8 @@ export async function runSyncStep(ctx: SyncContext, input: { readonly userId: st
   if (source.status === "disconnected") return { kind: "disconnected" };
   const now = ctx.clock.now();
   const leaseUntil = new Date(now.getTime() + limits.leaseMs);
-  const lease = await acquireSyncLease(ctx.db, { userId: input.userId, now, until: leaseUntil });
-  if (lease === null) {
+  const hasLease = await acquireSyncLease(ctx.db, { userId: input.userId, now, until: leaseUntil });
+  if (!hasLease) {
     await requestSync(ctx.db, { userId: input.userId, now });
     return { kind: "busy" };
   }
@@ -101,11 +101,13 @@ export async function runSyncStep(ctx: SyncContext, input: { readonly userId: st
     const reader: SourceReader = opened.ok ? { kind: "open", source: opened.value } : { kind: "closed", error: opened.error };
     let run = await findOpenRun(ctx.db, input.userId);
     if (run === null) {
-      const planned = await planRun(ctx, { ...input, source, reader, syncedCursor: lease.syncedCursor, maxNoteBytes: limits.maxNoteBytes });
+      const planned = await planRun(ctx, { ...input, source, reader, maxNoteBytes: limits.maxNoteBytes });
       if (planned.kind !== "run") {
         if (planned.result.kind === "failed") {
           await recordFailedPlan(ctx.db, { userId: input.userId, trigger: input.trigger, errorCode: planned.result.error, now: ctx.clock.now() });
         }
+        // Asked for while this step was planning, by a caller whose own job merged into this one: start it now.
+        if (planned.result.kind === "idle" && (await hasSyncRequest(ctx.db, input.userId))) await ctx.continueSync(input.userId);
         return planned.result;
       }
       run = planned.run;
@@ -133,29 +135,24 @@ async function planRun(
     readonly trigger: SyncTrigger;
     readonly source: StoredSource;
     readonly reader: SourceReader;
-    readonly syncedCursor: string | null;
     readonly maxNoteBytes: number;
   },
 ): Promise<PlanOutcome> {
+  // First of all: picks saved from here on ask for a run of their own, also while the source is being listed.
+  const { syncedCursor } = await takeSyncRequest(ctx.db, input.userId);
   const picks = (await listSharedFolders(ctx.db, input.userId)).map((folder) => folder.path);
   const copies = await listCopyVersions(ctx.db, input.userId);
   if (picks.length === 0) {
     // Nothing shared: every copy goes, and the source need not be read.
-    await clearSyncRequest(ctx.db, input.userId);
     const plan: SyncPlan = { copies: [], removals: [...copies.keys()], skippedTooLarge: 0, skippedNotNote: 0, skippedOverLimit: 0 };
     return isEmptyPlan(plan) ? done({ kind: "idle" }) : open(ctx, { ...input, targetCursor: null, plan });
   }
   if (input.reader.kind === "closed") return done({ kind: "failed", error: input.reader.error });
   const cursor = await input.reader.source.getCursor();
   if (!cursor.ok) return done(await toSourceOutcome(ctx, input.source, cursor));
-  if (cursor.value === input.syncedCursor) {
-    await clearSyncRequest(ctx.db, input.userId);
-    return done({ kind: "idle" });
-  }
+  if (cursor.value === syncedCursor) return done({ kind: "idle" });
   const listing = await input.reader.source.listTree();
   if (!listing.ok) return done(await toSourceOutcome(ctx, input.source, listing));
-  // The request is covered from here: a request after this point gets a run of its own.
-  await clearSyncRequest(ctx.db, input.userId);
   const caps = ctx.getCaps === undefined ? NO_CAPS : await ctx.getCaps(input.userId);
   const plan = planSync({ files: listing.value.files, picks, copies, maxNoteBytes: input.maxNoteBytes, caps });
   // Nothing to copy or remove: idle, unless the count over the caps changed, which a (zero-item) run records.
@@ -194,6 +191,8 @@ async function stepRun(
   const { run, limits } = input;
   await countStep(ctx.db, run.id);
   const items = await takeItems(ctx.db, { runId: run.id, limit: limits.maxFiles });
+  // Picks changed since the run was planned: a folder no longer picked is not read any more.
+  const picks = (await listSharedFolders(ctx.db, input.userId)).map((folder) => folder.path);
   const startedAt = ctx.clock.now().getTime();
   let stop: SyncStepResult | null = null;
   let hasThrown = false;
@@ -204,7 +203,7 @@ async function stepRun(
       next += 1;
       if (item === undefined) return;
       try {
-        const outcome = await handleItem(ctx, { ...input, item });
+        const outcome = await handleItem(ctx, { ...input, picks, item });
         if (outcome.kind === "stop") stop ??= outcome.result;
       } catch (error) {
         // The other workers finish their item and take no new one; the step rejects once all have settled.
@@ -236,6 +235,7 @@ async function handleItem(
     readonly run: SyncRun;
     readonly reader: SourceReader;
     readonly storage: AccountNoteStorage;
+    readonly picks: readonly string[];
     readonly item: SyncItem;
     readonly limits: SyncLimits;
   },
@@ -244,6 +244,10 @@ async function handleItem(
   if (item.action === "remove") {
     await input.storage.deleteNote(item.path);
     await recordRemoved(ctx.db, { userId: input.userId, runId: run.id, path: item.path });
+    return { kind: "done" };
+  }
+  if (!isPathShared(item.path, input.picks)) {
+    await dropItem(ctx.db, { runId: run.id, path: item.path, reason: "gone" });
     return { kind: "done" };
   }
   if (input.reader.kind === "closed") return fail(ctx, run, input.reader.error);

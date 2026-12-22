@@ -49,20 +49,18 @@ export interface StoredNote {
 const ITEM_CHUNK = 500;
 
 /**
- * Takes the account's step lease until `until`, when no other step holds it. Answers the source's sync state, or null
- * when another step holds the lease or the account has no source.
+ * Takes the account's step lease until `until`, when no other step holds it. Answers whether it did: not when
+ * another step holds the lease or the account has no source.
  */
 export async function acquireSyncLease(
   db: Queryable,
   input: { readonly userId: string; readonly now: Date; readonly until: Date },
-): Promise<{ readonly syncedCursor: string | null; readonly requestedAt: Date | null } | null> {
-  const result = await db.execute<{ synced_cursor: string | null; sync_requested_at: string | Date | null }>(sql`
+): Promise<boolean> {
+  const result = await db.execute<{ id: string }>(sql`
     UPDATE vault.sources SET sync_lease_until = ${input.until.toISOString()}
     WHERE user_id = ${input.userId} AND (sync_lease_until IS NULL OR sync_lease_until <= ${input.now.toISOString()})
-    RETURNING synced_cursor, sync_requested_at`);
-  const row = result.rows[0];
-  if (row === undefined) return null;
-  return { syncedCursor: row.synced_cursor, requestedAt: row.sync_requested_at === null ? null : toDate(row.sync_requested_at) };
+    RETURNING id`);
+  return result.rows.length > 0;
 }
 
 /**
@@ -86,9 +84,14 @@ export async function requestSync(db: Queryable, input: { readonly userId: strin
     WHERE user_id = ${input.userId}`);
 }
 
-/** Clears a pending request: the run being planned covers it. */
-export async function clearSyncRequest(db: Queryable, userId: string): Promise<void> {
-  await db.execute(sql`UPDATE vault.sources SET sync_requested_at = NULL WHERE user_id = ${userId}`);
+/**
+ * Takes a pending request before planning reads anything, and answers the synced cursor as of that moment: whatever is
+ * asked for after it (a change of picks clears the cursor too) keeps its request and gets a run of its own.
+ */
+export async function takeSyncRequest(db: Queryable, userId: string): Promise<{ readonly syncedCursor: string | null }> {
+  const result = await db.execute<{ synced_cursor: string | null }>(sql`
+    UPDATE vault.sources SET sync_requested_at = NULL WHERE user_id = ${userId} RETURNING synced_cursor`);
+  return { syncedCursor: result.rows[0]?.synced_cursor ?? null };
 }
 
 /** Records that the copy matches `cursor`, unless a sync was asked for since (a change of picks keeps it null). */
