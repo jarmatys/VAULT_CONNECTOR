@@ -1,7 +1,7 @@
 // One step of an account's indexing, small enough for the background budget: at most `maxNotes` pending notes (fewer
 // when `maxMs` runs out while reading, or once they hold `maxPassages`), their passages embedded in calls of at most
 // `maxPassages`, then each note's passages replaced on its own. When a call for several notes fails, the first note is
-// tried alone, so a model too slow for the batch still gets through the vault. Another step is enqueued while pending notes remain. A failed embedding
+// tried alone, in smaller and smaller calls while the model runs out of time, so a slow one still gets through the vault. Another step is enqueued while pending notes remain. A failed embedding
 // call writes nothing, records its code for the panel and asks the queue to retry later; a step repeated after a crash
 // redoes at most the notes it had not written.
 import { err, foldWords, ok, type Clock, type ErrorCode, type Result } from "@softure-ai/core";
@@ -30,7 +30,7 @@ export interface IndexLimits {
   readonly leaseMs: number;
 }
 
-const DEFAULT_INDEX_LIMITS: IndexLimits = { maxNotes: 20, maxMs: 20_000, maxPassages: 64, retryAfterSeconds: 300, leaseMs: 300_000 };
+const DEFAULT_INDEX_LIMITS: IndexLimits = { maxNotes: 20, maxMs: 20_000, maxPassages: 64, retryAfterSeconds: 300, leaseMs: 600_000 };
 
 /** The `search_text` column's limit; folding can lengthen a text (one ligature may become a whole phrase). */
 const MAX_SEARCH_TEXT_LENGTH = 8_000;
@@ -97,10 +97,11 @@ async function indexPendingNotes(ctx: IndexContext, input: { readonly userId: st
   if (missing.length > 0) await forgetMissingCopies(ctx, input.userId, missing);
   let vectors: readonly (readonly number[])[] | null = null;
   if (ctx.embedder !== null) {
-    let embedded = await embedNotes(ctx.embedder, input.userId, read, limits.maxPassages);
+    const embed = (notes: readonly ReadNote[]) => embedNotes(ctx, input.userId, notes, { maxPassages: limits.maxPassages, maxMs: limits.leaseMs / 2 });
+    let embedded = await embed(read);
     if (!embedded.ok && read.length > 1) {
       read = read.slice(0, 1);
-      embedded = await embedNotes(ctx.embedder, input.userId, read, limits.maxPassages);
+      embedded = await embed(read);
     }
     if (!embedded.ok) {
       await recordIndexFailure(ctx.db, { userId: input.userId, errorCode: embedded.error, now: ctx.clock.now() });
@@ -124,14 +125,31 @@ async function indexPendingNotes(ctx: IndexContext, input: { readonly userId: st
   return { kind: "indexed", notes: read.length, continued: false };
 }
 
-/** The vectors of the notes' passages in order, in calls of at most `maxPassages`; the first failure ends it. */
-async function embedNotes(embedder: Embedder, userId: string, notes: readonly ReadNote[], maxPassages: number): Promise<Result<readonly (readonly number[])[], ErrorCode>> {
+/**
+ * The vectors of the notes' passages in order, in calls of at most `maxPassages`. A single note whose call times out is
+ * tried in calls half the size, down to one passage, for as long as `maxMs` allows; any other failure ends it.
+ */
+async function embedNotes(
+  ctx: Pick<IndexContext, "embedder" | "clock">,
+  userId: string,
+  notes: readonly ReadNote[],
+  limits: { readonly maxPassages: number; readonly maxMs: number },
+): Promise<Result<readonly (readonly number[])[], ErrorCode>> {
+  const { embedder, clock } = ctx;
+  if (embedder === null) return ok([]);
+  const startedAt = clock.now().getTime();
   const texts = notes.flatMap((entry) => entry.passages.map((passage) => describePassage(entry.note.title, passage)));
   const vectors: (readonly number[])[] = [];
-  for (let start = 0; start < texts.length; start += maxPassages) {
-    const embedded = await embedder.embedTexts({ values: texts.slice(start, start + maxPassages), attributes: { userId } });
-    if (!embedded.ok) return err(embedded.error);
-    vectors.push(...embedded.value.embeddings);
+  let size = Math.min(limits.maxPassages, texts.length);
+  while (vectors.length < texts.length) {
+    const embedded = await embedder.embedTexts({ values: texts.slice(vectors.length, vectors.length + size), attributes: { userId } });
+    if (embedded.ok) {
+      vectors.push(...embedded.value.embeddings);
+      continue;
+    }
+    const canShrink = notes.length === 1 && embedded.error === "llm.timeout" && size > 1 && clock.now().getTime() - startedAt < limits.maxMs;
+    if (!canShrink) return err(embedded.error);
+    size = Math.ceil(size / 2);
   }
   return ok(vectors);
 }

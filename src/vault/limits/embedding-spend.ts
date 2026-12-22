@@ -33,7 +33,7 @@ export function meterEmbedder(embedder: Embedder, ctx: ModuleContext<Queryable>,
         const characters = request.values.reduce((sum, value) => sum + value.length, 0);
         await recordCharge(ctx, {
           provider: EMBEDDING_PROVIDER,
-          amount: result.value.usage.inputTokens,
+          amount: toRecordedTokens(result.value.usage.inputTokens, characters),
           step,
           accountId,
           attributes: { model: result.value.model, texts: String(request.values.length), characters: String(characters) },
@@ -42,4 +42,15 @@ export function meterEmbedder(embedder: Embedder, ctx: ModuleContext<Queryable>,
       return result;
     },
   };
+}
+
+/** Roughly how many characters one token covers, for a model that does not say. */
+const CHARACTERS_PER_TOKEN = 4;
+
+/**
+ * The tokens to record. A model that reports none (Workers AI, some `/embeddings` servers) arrives here as NaN: the
+ * ledger takes no such amount, and the answer was paid for and is good, so its size is estimated from the text.
+ */
+function toRecordedTokens(reported: number, characters: number): number {
+  return Number.isFinite(reported) ? reported : Math.ceil(characters / CHARACTERS_PER_TOKEN);
 }
