@@ -6,6 +6,7 @@
 import { ok, requestBytes, requestJson, type FetchFunction, type HttpBytesFailure, type HttpJsonFailure, type Ok } from "@softure-ai/core";
 import { z } from "zod";
 import { keepFirstSuccess } from "../listing.ts";
+import { watchRefusals, type WatchedFetch } from "./rate-limit.ts";
 import { toSourceFailure, type SourceChange, type SourceErrorCode, type SourceFile, type SourceResult, type VaultSource } from "../source.ts";
 
 const GITHUB_API_URL = "https://api.github.com";
@@ -60,8 +61,6 @@ const compareSchema = z.object({
 
 /** What GitHub answers for a repository that was renamed or moved. */
 const MOVED_STATUSES: ReadonlySet<number> = new Set([301, 302, 307, 308]);
-/** GitHub's limit starts again every hour; a longer wait is a wrong clock. */
-const MAX_RESET_WAIT_SECONDS = 3_600;
 
 /** Git modes of entries that are not plain files: symlinks (120000) and submodules (160000). */
 const NON_FILE_MODES: ReadonlySet<string> = new Set(["120000", "160000"]);
@@ -70,30 +69,23 @@ export function createGithubSource(options: GithubSourceOptions): VaultSource {
   const apiUrl = (options.apiUrl ?? GITHUB_API_URL).replace(/\/+$/, "");
   let repositoryPath = `${apiUrl}/repos/${options.repository.fullName.split("/").map(encodeURIComponent).join("/")}`;
   const readToken = keepFirstSuccess(options.getToken);
-  const { fetch: baseFetch = globalThis.fetch } = options;
+  const { fetch: baseFetch } = options;
 
   /**
-   * One call to the repository with the answer's headers beside it, which tell a rate limit from a refusal. A renamed or
+   * One call to the repository, its answer watched for a rate limit. A renamed or
    * moved repository answers a redirect, which core never follows: the call is made again by the repository's id.
    */
   async function call<T>(
     path: string,
     send: (url: string, fetch: FetchFunction) => Promise<Ok<T> | HttpJsonFailure | HttpBytesFailure>,
   ): Promise<SourceResult<T>> {
-    let headers: Headers | null = null;
-    let refusal = "";
-    const fetch: FetchFunction = async (input, init) => {
-      const response = await baseFetch(input, init);
-      headers = response.headers;
-      refusal = response.status === 403 ? await response.clone().text() : "";
-      return response;
-    };
-    let answer = await send(`${repositoryPath}${path}`, fetch);
+    const watched = watchRefusals(baseFetch);
+    let answer = await send(`${repositoryPath}${path}`, watched.fetch);
     if (!answer.ok && answer.status !== null && MOVED_STATUSES.has(answer.status) && options.repository.id !== undefined) {
       repositoryPath = `${apiUrl}/repositories/${String(options.repository.id)}`;
-      answer = await send(`${repositoryPath}${path}`, fetch);
+      answer = await send(`${repositoryPath}${path}`, watched.fetch);
     }
-    return answer.ok ? answer : toFailure(answer, headers, refusal);
+    return answer.ok ? answer : toFailure(answer, watched);
   }
 
   async function getJson<S extends z.ZodType>(path: string, schema: S): Promise<SourceResult<z.output<S>>> {
@@ -176,35 +168,16 @@ function toChange(entry: z.output<typeof compareSchema>["files"][number]): Sourc
   }
 }
 
-/**
- * core's HTTP failure as a source code: 404 not found, 401/403 disconnected. GitHub also answers 403 to a rate limit: the
- * hourly one with no requests left and the time it starts again, the short-term one with `retry-after`.
- */
-function toFailure(answer: HttpJsonFailure | HttpBytesFailure, headers: Headers | null, refusal: string): SourceResult<never> {
+/** core's HTTP failure as a source code: 404 not found, 401/403 disconnected unless the 403 is a rate limit. */
+function toFailure(answer: HttpJsonFailure | HttpBytesFailure, watched: WatchedFetch): SourceResult<never> {
   if (answer.status === 404 || answer.status === 409) return toSourceFailure("source.not_found");
-  if (answer.status === 403) {
-    const retryAfter = readSeconds(headers?.get("retry-after"));
-    if (retryAfter !== null) return toSourceFailure("source.rate_limited", retryAfter);
-    if (headers?.get("x-ratelimit-remaining") === "0") return toSourceFailure("source.rate_limited", readResetWait(headers));
-    // The short-term limit may come without either header; its message names it.
-    if (/rate limit/i.test(refusal)) return toSourceFailure("source.rate_limited", null);
-  }
+  const wait = watched.readRateLimitWait();
+  if (wait !== undefined) return toSourceFailure("source.rate_limited", wait);
   if (answer.error === "core.http_rate_limited") {
     return toSourceFailure("source.rate_limited", "retryAfterSeconds" in answer ? answer.retryAfterSeconds : null);
   }
   const code: SourceErrorCode = toCode(answer.error);
   return toSourceFailure(code, "retryAfterSeconds" in answer ? answer.retryAfterSeconds : null);
-}
-
-function readSeconds(value: string | null | undefined): number | null {
-  return value !== null && value !== undefined && /^\d{1,9}$/.test(value) ? Number(value) : null;
-}
-
-/** The wait until the hourly limit starts again (`x-ratelimit-reset`, a time in seconds), at least one second. */
-function readResetWait(headers: Headers): number | null {
-  const reset = headers.get("x-ratelimit-reset");
-  if (reset === null || !/^\d{1,12}$/.test(reset)) return null;
-  return Math.min(MAX_RESET_WAIT_SECONDS, Math.max(1, Number(reset) - Math.floor(Date.now() / 1000)));
 }
 
 function toCode(error: (HttpJsonFailure | HttpBytesFailure)["error"]): SourceErrorCode {

@@ -26,6 +26,7 @@ import { attachInstallationToLinkState, consumeLinkState, createLinkState } from
 import { recordSourceCheck, saveGithubSource, type StoredGithubSource } from "../store.ts";
 import type { GithubSourceSettings } from "../../settings.ts";
 import { createGithubSource } from "./github-source.ts";
+import { watchRefusals } from "./rate-limit.ts";
 
 /** Where GitHub sends the browser back; both are registered on the GitHub App (setup URL, callback URL). */
 export const GITHUB_SETUP_PATH = "/panel/source/github/setup";
@@ -188,14 +189,22 @@ async function readLinkOutcome(ctx: GithubLinkContext, source: StoredGithubSourc
   return repository === undefined ? { kind: "disconnected" } : { kind: "connected", repository };
 }
 
-/** A token of the one repository, contents read-only. A refusal (uninstalled, the repository unselected) is `disconnected`. */
+/**
+ * A token of the one repository, contents read-only. A refusal (uninstalled, suspended, the repository unselected) is
+ * `disconnected`. A 401 refuses the App itself (its key, its id, the server's clock) and a 403 may be a rate limit: both
+ * say nothing about the account, whose source must not go off for them.
+ */
 async function mintToken(settings: ConfiguredGithubSettings, source: StoredGithubSource, callOptions: { readonly fetch?: FetchFunction }): Promise<SourceResult<string>> {
+  const watched = watchRefusals(callOptions.fetch);
   const token = await createGithubInstallationToken(toCredentials(settings), source.installationId, {
-    ...callOptions,
+    fetch: watched.fetch,
     repositoryIds: [source.repositoryId],
     permissions: { contents: "read" },
   });
   if (token.ok) return ok(token.value.token);
+  const wait = watched.readRateLimitWait();
+  if (wait !== undefined) return toSourceFailure("source.rate_limited", wait);
+  if (watched.getStatus() === 401) return toSourceFailure("source.unavailable");
   switch (token.error) {
     case "connections.github_app_not_found":
     case "connections.github_app_rejected":

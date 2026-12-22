@@ -205,3 +205,17 @@ describe("the Dropbox adapter", () => {
   });
 
 });
+
+describe("a refused refresh", () => {
+  it("disconnects for a withdrawn grant only, never because the product's own Dropbox app is refused", async () => {
+    const dropbox = createFakeDropbox(APP);
+    const refreshToken = await grant(dropbox);
+    const refresh = async (app: typeof APP, token: string) => {
+      const answer = await refreshDropboxToken(app, token, { fetch: dropbox.fetch });
+      return answer.ok ? "ok" : answer.error;
+    };
+    expect(await refresh(APP, "a-token-nobody-holds")).toBe("source.disconnected");
+    expect(await refresh({ ...APP, appSecret: "a-wrong-secret" }, refreshToken)).toBe("source.unavailable");
+    expect(await refresh(APP, refreshToken)).toBe("ok");
+  });
+});

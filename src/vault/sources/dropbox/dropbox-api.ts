@@ -197,10 +197,12 @@ function toApiCode(answer: HttpJsonFailure | HttpBytesFailure): SourceErrorCode 
 function toTokenFailure(failure: UserOAuthFailure): SourceResult<never> {
   if (failure.error === "connections.user_oauth_reconnect_required") return toSourceFailure("source.disconnected");
   if (failure.error === "connections.user_oauth_rejected") {
-    return DISCONNECTING_OAUTH_ERRORS.has(failure.oauthError ?? "") ? toSourceFailure("source.disconnected") : toSourceFailure("source.unexpected");
+    if (failure.oauthError === "invalid_grant") return toSourceFailure("source.disconnected");
+    return toSourceFailure(APP_OAUTH_ERRORS.has(failure.oauthError ?? "") ? "source.unavailable" : "source.unexpected");
   }
   if (failure.status === 429) return toSourceFailure("source.rate_limited");
   return toSourceFailure(failure.status === null || failure.status >= 500 ? "source.unavailable" : "source.unexpected");
 }
 
-const DISCONNECTING_OAUTH_ERRORS: ReadonlySet<string> = new Set(["invalid_grant", "invalid_client", "unauthorized_client"]);
+/** Refusals of the product's own Dropbox app (a wrong key or secret): the account's grant is untouched and stays. */
+const APP_OAUTH_ERRORS: ReadonlySet<string> = new Set(["invalid_client", "unauthorized_client"]);
