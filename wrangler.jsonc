@@ -2,8 +2,8 @@
 // the app owns this file. It holds two configurations:
 // - the top level is local only: `wrangler dev` for the e2e suite on workerd, with no Cloudflare account and the
 //   Hyperdrive binding on a local connection string;
-// - `env.production` is what a release deploys (`--env production`, through scripts/deploy/wrangler.sh).
-// The repository is public, so it holds no domain and no account resource: scripts/deploy/wrangler.sh fills
+// - `env.production` is what a release deploys (`--env production`, through scripts/deploy/wrangler.ts).
+// The repository is public, so it holds no domain and no account resource: scripts/deploy/wrangler.ts fills
 // __APP_DOMAIN__ and __HYPERDRIVE_ID__ from the GitHub Environment `production` into a copy it hands to wrangler.
 // Secrets never go here either: the release uploads them with the code (`wrangler deploy --secrets-file`), and
 // `secrets.required` makes wrangler refuse a deploy that misses one. docs/deployment.md lists every value.
@@ -74,7 +74,6 @@
           "STRIPE_SECRET_KEY",
           "STRIPE_WEBHOOK_SECRET",
           "ALERTS_MAIL_TO",
-          "ADMIN_EMAILS",
           "OTEL_EXPORTER_OTLP_ENDPOINT",
           "OTEL_EXPORTER_OTLP_HEADERS"
         ]

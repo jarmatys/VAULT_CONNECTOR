@@ -159,6 +159,13 @@ describe("the release workflows", () => {
     for (const name of required) expect(release).toContain(`${name}: \${{ secrets.${name} }}`);
   });
 
+  it("hand the hosted Worker no list of admin addresses: whoever registered a listed address first would be the admin", () => {
+    expect(readRequiredSecrets(parseJsonc(readFileSync(join(ROOT, "wrangler.jsonc"), "utf8")), "production")).not.toContain("ADMIN_EMAILS");
+    for (const name of workflowNames) expect(readWorkflow(name), name).not.toContain("ADMIN_EMAILS");
+    const { scripts } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { scripts: Record<string, string> };
+    expect(scripts["grant-role"]).toBe("node scripts/grant-role.ts");
+  });
+
   it("open an issue for a failed backup check and close it on the next green run", () => {
     const verify = readWorkflow("backup-verify.yml");
     expect(verify).toContain("  issues: write");
