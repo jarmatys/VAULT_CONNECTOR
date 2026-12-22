@@ -16,7 +16,6 @@ import {
 import { mailingResetSender } from "@softure-ai/auth/mailing";
 import { backup } from "@softure-ai/backup";
 import { billing, BILLING_RATE_LIMIT_BUCKETS } from "@softure-ai/billing";
-import { billingJobSchedules } from "@softure-ai/billing/jobs";
 import { defineSoftureConfig } from "@softure-ai/core";
 import { registerSoftureConfig } from "@softure-ai/core/next";
 import { featureSwitches } from "@softure-ai/feature-switches";
@@ -40,6 +39,7 @@ import { GITHUB_CLIENT_ID_ENV, GITHUB_CLIENT_SECRET_ENV, readAccountSettings } f
 import { createGithubFakeFetch } from "./src/auth/github-fetch.ts";
 import { ADMIN_ALERTS_PATH, ADMIN_JOBS_PATH, OPERATOR_HEARTBEAT_QUEUES, OPERATOR_HEARTBEAT_SCHEDULES } from "./src/jobs/alerts.ts";
 import { readOperatorAlertSettings } from "./src/jobs/alert-settings.ts";
+import { selectBillingSchedules } from "./src/jobs/billing-jobs.ts";
 import { operator } from "./src/jobs/operator-module.ts";
 import { LEGAL_DOCUMENTS, LEGAL_PATHS } from "./src/lib/legal-documents.ts";
 import { FUNNEL_STEPS, LANDING_PATH, PRIVACY_POLICY_DOCUMENT, WAITLIST_PLACEMENT, WAITLIST_SCOPE } from "./src/site.ts";
@@ -217,7 +217,8 @@ const config = defineSoftureConfig({
         ...VAULT_ERASE_SCHEDULES,
         ...VAULT_PURGE_SCHEDULES,
         // Billing's reminder mail (trial or paid access ending, then ended) and the expiry of open invoice requests.
-        ...billingJobSchedules,
+        // An unlimited (self-hosted) instance sells no access, so nothing on it ends and no reminder goes out.
+        ...selectBillingSchedules(process.env),
         ...alertsJobSchedules,
         ...OPERATOR_HEARTBEAT_SCHEDULES,
       },

@@ -5,7 +5,6 @@
 // index records its tokens per account (VC-14). Billing mails the access reminders; a lapsed account's copies go after
 // the grace period (VC-15).
 import { alertsJobHandlers } from "@softure-ai/alerts/jobs";
-import { createBillingJobHandlers } from "@softure-ai/billing/jobs";
 import type { JobHandlers } from "@softure-ai/jobs";
 import { mcpAccessJobHandlers } from "@softure-ai/mcp-access/jobs";
 import { meteringJobHandlers } from "@softure-ai/metering/jobs";
@@ -16,6 +15,7 @@ import { getNoteCaps } from "../vault/limits/account-limits.ts";
 import { createVaultPurgeJobHandlers } from "../vault/limits/lapsed-copies.ts";
 import { createVaultSyncJobHandlers, readVaultSyncDependencies } from "../vault/sync/sync-jobs.ts";
 import { operatorJobHandlers, recordSyncOutcome } from "./alerts.ts";
+import { selectBillingHandlers } from "./billing-jobs.ts";
 
 export const handlers: JobHandlers = {
   ...securityJobHandlers,
@@ -29,6 +29,6 @@ export const handlers: JobHandlers = {
   ...createVaultEraseJobHandlers(() => readVaultEraseDependencies()),
   // The copies of accounts whose access ended more than the grace period ago (VC-15).
   ...createVaultPurgeJobHandlers(),
-  // Billing's reminder mail before and after access ends, in the package's own words, and the invoice request expiry.
-  ...createBillingJobHandlers(),
+  // Billing's reminder mail before and after access ends (not on an unlimited instance), and the invoice request expiry.
+  ...selectBillingHandlers(process.env),
 };
