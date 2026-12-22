@@ -17,8 +17,7 @@ export interface S3ListPage {
 export function parseListObjectsPage(xml: string): S3ListPage | null {
   if (!/<ListBucketResult[\s>]/.test(xml)) return null;
   const objects: S3ListedObject[] = [];
-  for (const match of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
-    const body = match[1] ?? "";
+  for (const body of readElements(xml, "Contents")) {
     const key = readTag(body, "Key");
     const etag = readTag(body, "ETag");
     const size = Number(readTag(body, "Size"));
@@ -32,8 +31,26 @@ export function parseListObjectsPage(xml: string): S3ListPage | null {
 }
 
 function readTag(xml: string, name: string): string | null {
-  const match = new RegExp(`<${name}>([\\s\\S]*?)</${name}>`).exec(xml);
-  return match?.[1] === undefined ? null : unescapeXml(match[1]);
+  for (const text of readElements(xml, name)) return unescapeXml(text);
+  return null;
+}
+
+/**
+ * The text of each `<name>` element in order, found by one pass over the document. The endpoint is the account's own
+ * choice, so the page may be hostile: a regular expression would rescan the rest of it for every tag left open.
+ */
+function* readElements(xml: string, name: string): Generator<string> {
+  const open = `<${name}>`;
+  const close = `</${name}>`;
+  let from = 0;
+  for (;;) {
+    const start = xml.indexOf(open, from);
+    if (start === -1) return;
+    const end = xml.indexOf(close, start + open.length);
+    if (end === -1) return;
+    yield xml.slice(start + open.length, end);
+    from = end + close.length;
+  }
 }
 
 function unescapeXml(value: string): string {

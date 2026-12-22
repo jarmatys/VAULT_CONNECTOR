@@ -11,12 +11,16 @@ import { toSourceFailure, type SourceErrorCode, type SourceFile, type SourceResu
 import { parseListObjectsPage } from "./s3-listing.ts";
 import type { S3Location } from "./s3-location.ts";
 
-/** At most this many objects under the prefix (50 listing calls); a larger bucket answers `source.too_large`. */
+/** At most this many listed objects (50 full pages); a larger bucket answers `source.too_large`. */
 const DEFAULT_MAX_OBJECTS = 50_000;
 /** The largest note or attachment one call reads, as for git. */
 const DEFAULT_MAX_FILE_BYTES = 25 * 1024 * 1024;
 /** One ListObjectsV2 page holds at most 1 000 keys. */
 const PAGE_SIZE = 1000;
+/** Pages read per full page the object cap allows: room for a store that answers short pages, never an endless listing. */
+const SHORT_PAGE_ALLOWANCE = 2;
+/** A whole listing ends within this long, however slowly the endpoint answers each page. */
+const MAX_LISTING_MS = 60_000;
 /** A listing page is XML of at most ~1 000 entries; 4 MB is ample. */
 const MAX_PAGE_BYTES = 4 * 1024 * 1024;
 
@@ -33,6 +37,7 @@ export function createS3Source(options: S3SourceOptions): VaultSource & { readon
   const { location } = options;
   const keyPrefix = location.prefix === "" ? "" : `${location.prefix}/`;
   const maxObjects = options.maxObjects ?? DEFAULT_MAX_OBJECTS;
+  const now = (): Date => options.clock?.now() ?? new Date();
 
   function objectUrl(key: string, query: Readonly<Record<string, string>> = {}): URL {
     const path = key === "" ? "" : key.split("/").map(encodeRfc3986).join("/");
@@ -51,7 +56,7 @@ export function createS3Source(options: S3SourceOptions): VaultSource & { readon
       payloadSha256: EMPTY_PAYLOAD_SHA256,
       region: location.region,
       credentials: options.credentials,
-      date: (options.clock?.now() ?? new Date()),
+      date: now(),
     });
     // fetch sets Host itself from the URL, the same value that was signed.
     const sent: Record<string, string> = { ...headers };
@@ -77,16 +82,24 @@ export function createS3Source(options: S3SourceOptions): VaultSource & { readon
 
   async function listAll(): Promise<SourceResult<SourceSnapshot>> {
     const files: SourceFile[] = [];
+    const maxPages = Math.ceil(maxObjects / PAGE_SIZE) * SHORT_PAGE_ALLOWANCE;
+    const startedAt = now().getTime();
+    let listed = 0;
+    let pages = 0;
     let token: string | null = null;
     do {
+      if (pages >= maxPages) return toSourceFailure("source.too_large");
+      if (now().getTime() - startedAt >= MAX_LISTING_MS) return toSourceFailure("source.unavailable");
       const page = await listPage(token, PAGE_SIZE);
       if (!page.ok) return page;
+      pages += 1;
+      listed += page.value.objects.length;
       for (const object of page.value.objects) {
         // Folder markers (`Notes/`) and keys outside the prefix are not files of the vault.
         if (!object.key.startsWith(keyPrefix) || object.key.endsWith("/")) continue;
         files.push({ path: object.key.slice(keyPrefix.length), version: object.etag, size: object.size });
       }
-      if (files.length > maxObjects) return toSourceFailure("source.too_large");
+      if (listed > maxObjects) return toSourceFailure("source.too_large");
       token = page.value.nextToken;
     } while (token !== null);
     sortByPath(files);
