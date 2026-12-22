@@ -1,5 +1,5 @@
 import type { WorkersAiBinding } from "@softure-ai/llm";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createIndexEmbedder, readEmbeddingSettings, registerWorkersAiBinding } from "./embedding-settings.ts";
 
 const binding: WorkersAiBinding = { run: () => Promise.resolve({ data: [] }) };
@@ -32,5 +32,13 @@ describe("readEmbeddingSettings", () => {
     const settings = readEmbeddingSettings({ EMBEDDINGS_URL: "https://api.example/v1" });
     expect(settings).toEqual({ kind: "workers-ai", binding, model: "@cf/baai/bge-m3" });
     expect(createIndexEmbedder(settings)).toMatchObject({ modelId: "@cf/baai/bge-m3", dimensions: 1024 });
+  });
+
+  it("sees the binding from another copy of the module, as the Next server has next to the Worker's entry", async () => {
+    registerWorkersAiBinding(binding);
+    vi.resetModules();
+    const serverBundle = await import("./embedding-settings.ts");
+    expect(serverBundle.registerWorkersAiBinding).not.toBe(registerWorkersAiBinding);
+    expect(serverBundle.readEmbeddingSettings({})).toEqual({ kind: "workers-ai", binding, model: "@cf/baai/bge-m3" });
   });
 });
