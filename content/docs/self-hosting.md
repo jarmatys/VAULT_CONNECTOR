@@ -25,7 +25,8 @@ cp .env.example .env
 docker compose up -d --build --wait
 ```
 
-Open your domain and register the first account. A self-hosted instance has no plans and no payment: set
+Open your domain and register the first account. Then close registration, unless strangers may use your instance: set
+`SOFTURE_SWITCH_AUTH_REGISTRATION_CLOSED=true` in `.env` and run the last command again. A self-hosted instance has no plans and no payment: set
 `PLAN_LIMITS=unlimited` and every limit is lifted.
 
 ## Updating

@@ -271,7 +271,9 @@ async function handleItem(
     return { kind: "done" };
   }
   const text = decodeNoteText(bytes.value).normalize("NFC");
-  await keepObject(ctx.db, getNoteKey(input.storage.prefix, item.path));
+  const isPlanned = await keepObject(ctx.db, { key: getNoteKey(input.storage.prefix, item.path), runId: run.id, path: item.path });
+  // The account was deleted or its copies purged while the note was read: nothing of it is written any more.
+  if (!isPlanned) return { kind: "done" };
   await input.storage.putNote(item.path, bytes.value);
   await recordCopied(ctx.db, {
     userId: input.userId,

@@ -148,14 +148,14 @@ export async function removeAccountCopies(context: ModuleContext, userId: string
   return queued;
 }
 
-/** Adds object keys to the erasure queue; a key already queued stays as it is. */
+/** Adds object keys to the erasure queue; a key already queued waits its delay again, past any step still in flight. */
 async function queueObjectErasures(db: Queryable, input: { readonly keys: readonly string[]; readonly now: Date }): Promise<void> {
   for (let start = 0; start < input.keys.length; start += KEY_CHUNK) {
     const chunk = input.keys.slice(start, start + KEY_CHUNK);
     await db.execute(sql`
       INSERT INTO vault.object_erasures (object_key, queued_at)
       VALUES ${sql.join(chunk.map((key) => sql`(${key}, ${input.now.toISOString()})`), sql`, `)}
-      ON CONFLICT (object_key) DO NOTHING`);
+      ON CONFLICT (object_key) DO UPDATE SET queued_at = EXCLUDED.queued_at`);
   }
 }
 

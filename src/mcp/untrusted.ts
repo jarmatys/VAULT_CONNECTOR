@@ -13,9 +13,10 @@ export const UNTRUSTED_CLOSE = untrusted.close;
 
 /** Characters that take no visible room (joiners, marks of direction, fillers). */
 const INVISIBLE = String.raw`[\p{Cf}\p{Mn}\u115F\u1160\u3164\uFFA0]*`;
-const GAP = String.raw`[\s\p{Z}\p{Cf}\p{Mn}\u115F\u1160\u3164\uFFA0]*`;
-/** A square bracket and the brackets that pass for one. */
-const BRACKET = String.raw`[\[\uFF3B\u3010\u3014\u3016\u301A\u27E6\u2045\u2772]`;
+/** What may stand between the marker's words: spaces, line breaks, invisible characters, a dash, a dot, an underscore. */
+const GAP = String.raw`[\s._\p{Pd}\p{Z}\p{Cf}\p{Mn}\u115F\u1160\u3164\uFFA0]*`;
+/** A square bracket, a tag's angle bracket, and the brackets that pass for one. */
+const BRACKET = String.raw`[\[<\uFF3B\u3010\u3014\u3016\u301A\u27E6\u2045\u2772]`;
 const SLASH = String.raw`[/\\\uFF0F\u2044\u2215\u29F8]`;
 const FULL_WIDTH_OFFSET = 0xfee0;
 

@@ -13,12 +13,15 @@ import config from "../../../softure.config.ts";
 import { saveVaultDescription } from "../../mcp/profile/vault-description.ts";
 import { createVaultServerFactory } from "../../mcp/server.ts";
 import { createVaultFixture, KEY_SECRET, type VaultFixture } from "../../mcp/testing/vault-fixture.ts";
+import { saveSharedFolders } from "../folders/shared-folders.ts";
 import { createVaultIndexJobHandlers, VAULT_INDEX_QUEUE } from "../index/index-jobs.ts";
 import { readSourceKeyring } from "../sources/s3/s3-credentials.ts";
 import { sealDropboxRefreshToken } from "../sources/dropbox/dropbox-credentials.ts";
-import { saveDropboxSource } from "../sources/store.ts";
+import { saveDropboxSource, saveGithubSource } from "../sources/store.ts";
 import { deriveAccountPrefix } from "../storage/note-storage.ts";
 import { VAULT_STORAGE_DIR_ENV, VAULT_STORAGE_KEY_SECRET_ENV } from "../storage/storage-settings.ts";
+import { createVaultSyncJobHandlers, enqueueVaultSync, VAULT_SYNC_QUEUE } from "../sync/sync-jobs.ts";
+import { createFakeSource, toOpenedSource } from "../testing/fake-source.ts";
 import { createVaultEraseJobHandlers, listQueuedErasures, VAULT_ERASE_QUEUE } from "./erase-jobs.ts";
 import { ERASE_DELAY_SECONDS } from "./erase-queues.ts";
 import { deleteVaultUserData } from "./vault-privacy.ts";
@@ -116,6 +119,34 @@ async function issueToken(userId: string): Promise<string> {
 }
 
 describe("deleting an account", () => {
+  it("leaves no copy when it lands while a sync step is reading a note", async () => {
+    const carolId = await fixture.createAccount("carol@example.com");
+    const source = createFakeSource({ "Work/A.md": "CAROL one", "Work/B.md": "CAROL two" });
+    const stored = await saveGithubSource(ctx.db, { userId: carolId, installationId: 9, repository: { id: 77, fullName: "carol/notes", defaultBranch: "main" }, now: fixture.clock.now() });
+    await saveSharedFolders(ctx.db, { userId: carolId, paths: ["Work"], knownFolders: new Set(["Work"]), now: fixture.clock.now() });
+    const readFile = source.readFile.bind(source);
+    let isDeleted = false;
+    source.readFile = async (file) => {
+      if (!isDeleted) {
+        isDeleted = true;
+        expect((await eraseUserData(ctx, carolId)).ok).toBe(true);
+      }
+      return readFile(file);
+    };
+    const handlers = createVaultSyncJobHandlers({
+      storage: { storage: fixture.storage, keySecret: KEY_SECRET },
+      openSource: (opened) => toOpenedSource(opened.id === stored.id ? source : null),
+    });
+    await enqueueVaultSync(ctx, { userId: carolId, trigger: "picks" });
+    await runDueJobs(ctx, { handlers, queues: [VAULT_SYNC_QUEUE], random: () => 0 });
+    expect(isDeleted).toBe(true);
+
+    fixture.clock.advance((ERASE_DELAY_SECONDS + 1) * 1000);
+    await runEraseJobs();
+    expect(objectsUnder(carolId)).toEqual([]);
+    expect(await listQueuedErasures(ctx.db, { limit: 10 })).toEqual([]);
+  });
+
   it("leaves no row, copy or token of the account, and the other account still reads its notes", async () => {
     const aliceToken = await issueToken(aliceId);
     const bobToken = await issueToken(bobId);
