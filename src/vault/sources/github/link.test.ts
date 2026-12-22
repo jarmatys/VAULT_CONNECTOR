@@ -4,7 +4,7 @@
 import { auth } from "@softure-ai/auth";
 import { createTestAccount } from "@softure-ai/auth/testing";
 import { generateConnectionsKey } from "@softure-ai/connections/server";
-import { createTestClock, type TestClock } from "@softure-ai/core";
+import { createTestClock, type FetchFunction, type TestClock } from "@softure-ai/core";
 import type { TestDatabase } from "@softure-ai/db/testing";
 import { createVaultTestDatabase } from "../../testing/test-database.ts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -179,6 +179,19 @@ describe("checking a saved link", () => {
     github.app.uninstall(linked.value.installationId);
 
     expect(await checkGithubSource(ctx, linked.value)).toMatchObject({ status: "disconnected", disconnectedAt: clock.now() });
+  });
+
+  it.each([
+    ["the App's own key is refused", 401, "A JSON web token could not be decoded", "source.unavailable"],
+    ["GitHub limits the App's requests", 403, "You have exceeded a secondary rate limit.", "source.rate_limited"],
+    ["the installation is suspended", 403, "This installation has been suspended", "source.disconnected"],
+  ])("reads the vault as it should when %s", async (_case, status, message, error) => {
+    const linked = await linkAs(aliceId, ALICE);
+    if (!linked.ok) throw new Error(linked.error);
+    const fetch: FetchFunction = (input, init) =>
+      input.toString().endsWith("/access_tokens") ? Promise.resolve(Response.json({ message }, { status })) : github.fetch(input, init);
+    const cursor = await createAccountGithubSource({ settings: github.settings, fetch }, linked.value).getCursor();
+    expect(!cursor.ok && cursor.error).toBe(error);
   });
 
   it("marks the source disconnected when the repository leaves the installation", async () => {

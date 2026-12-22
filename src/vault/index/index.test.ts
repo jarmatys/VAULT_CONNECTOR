@@ -8,7 +8,7 @@ import type { TestDatabase } from "@softure-ai/db/testing";
 import type { FileStorage } from "@softure-ai/files";
 import { createMemoryStorage, type MemoryStorage } from "@softure-ai/files/testing";
 import { listJobs, runDueJobs } from "@softure-ai/jobs/testing";
-import { createEmbedder, type Embedder, type WorkersAiBinding } from "@softure-ai/llm";
+import { createEmbedder, openAiCompatibleEmbeddingModel, type Embedder, type WorkersAiBinding } from "@softure-ai/llm";
 import { embedWords, fakeEmbeddingModel, type FakeEmbeddingModel } from "@softure-ai/llm/testing";
 import { getSpend } from "@softure-ai/metering/server";
 import { sql } from "drizzle-orm";
@@ -279,6 +279,27 @@ describe("indexing synced notes", () => {
     const slow: Embedder = { ...base, embedTexts: (request) => (request.values.length > 10 ? Promise.resolve(err("llm.timeout")) : base.embedTexts(request)) };
     expect((await index(slow)).failed).toBe(0);
     expect(await getIndexProgress(database.db, { userId: aliceId, model: base.modelId })).toMatchObject({ notes: 2, indexed: 2, passages: 81, failure: null });
+  });
+
+  it("indexes with a server that takes fewer texts a call than a step holds", async () => {
+    await connect(aliceId, { "Work/A.md": `${"word ".repeat(180)}\n\n`.repeat(40), "Work/B.md": "short" }, ["Work"]);
+    await sync(aliceId);
+    const embedder = createEmbedder({
+      model: openAiCompatibleEmbeddingModel({
+        baseUrl: "http://model.test/v1",
+        model: "bge-m3",
+        fetch: async (input, init) => {
+          const { input: texts } = (await new Request(input, init).json()) as { input: string[] };
+          if (texts.length > 32) return Response.json({ message: "batch size > maximum allowed batch size 32" }, { status: 422 });
+          const data = texts.map((text, item) => ({ object: "embedding", index: item, embedding: embedWords(text, EMBEDDING_DIMENSIONS) }));
+          return Response.json({ object: "list", model: "bge-m3", data, usage: { prompt_tokens: 1, total_tokens: 1 } });
+        },
+      }),
+      dimensions: EMBEDDING_DIMENSIONS,
+      maxRetries: 0,
+    });
+    expect((await index(embedder)).failed).toBe(0);
+    expect(await getIndexProgress(database.db, { userId: aliceId, model: embedder.modelId })).toMatchObject({ notes: 2, indexed: 2, failure: null });
   });
 
   it("indexes with Workers AI, which reports no tokens, and records an estimate of them", async () => {

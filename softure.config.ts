@@ -13,6 +13,7 @@ import {
   type OidcProviderInput,
   type OnRegisteredHook,
 } from "@softure-ai/auth";
+import { authJobSchedules } from "@softure-ai/auth/jobs";
 import { mailingResetSender } from "@softure-ai/auth/mailing";
 import { backup } from "@softure-ai/backup";
 import { billing, BILLING_RATE_LIMIT_BUCKETS } from "@softure-ai/billing";
@@ -216,6 +217,8 @@ const config = defineSoftureConfig({
       queues: { ...VAULT_SYNC_QUEUES, ...VAULT_INDEX_QUEUES, ...VAULT_ERASE_QUEUES, ...VAULT_PURGE_QUEUES, ...alertsJobQueues, ...OPERATOR_HEARTBEAT_QUEUES },
       schedules: {
         ...securityJobSchedules,
+        // Expired sessions and password reset links.
+        ...authJobSchedules,
         ...mcpAccessJobSchedules,
         ...createMeteringJobSchedules({ keepDays: EMBEDDING_CHARGES_KEEP_DAYS }),
         ...VAULT_SYNC_SCHEDULES,

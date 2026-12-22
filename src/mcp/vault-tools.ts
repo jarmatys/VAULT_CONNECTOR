@@ -18,6 +18,7 @@ import { KEYWORD_ONLY_MODEL } from "../vault/index/index-step.ts";
 import { embedQuery, rankPassages, type PassageHit, type SearchMode } from "../vault/index/search-passages.ts";
 import { findSource, getSourceLabel } from "../vault/sources/store.ts";
 import { createAccountNoteStorage } from "../vault/storage/note-storage.ts";
+import { forgetMissingCopies } from "../vault/sync/missing-copies.ts";
 import { findLatestRun, findOpenRun } from "../vault/sync/sync-store.ts";
 import { toMebibytes } from "../vault/limits/account-limits.ts";
 import { getPlanUsage } from "../vault/limits/plan-usage.ts";
@@ -117,7 +118,10 @@ export function registerVaultTools(server: McpServer, input: { readonly userId: 
           const note = resolveNotePath(args.path, shared.notes);
           if (note === null || ctx.storage === null) return toolError(formatMessage(copy.noteNotFound, { path: args.path }));
           const bytes = await createAccountNoteStorage(ctx.storage.storage, ctx.storage.keySecret, userId).readNote(note.path);
-          if (bytes === null) return toolError(formatMessage(copy.noteMissing, { path: wrapUntrusted(note.path) }));
+          if (bytes === null) {
+            await forgetMissingCopies(ctx, userId, [note]);
+            return toolError(formatMessage(copy.noteMissing, { path: wrapUntrusted(note.path) }));
+          }
           return toolResult(wrapUntrusted(`# ${note.path}\n\n${cutNote(new TextDecoder().decode(bytes))}`));
         },
         { label: "get_note" },

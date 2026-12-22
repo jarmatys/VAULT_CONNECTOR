@@ -1,7 +1,7 @@
 // One step of an account's indexing, small enough for the background budget: at most `maxNotes` pending notes (fewer
 // when `maxMs` runs out while reading, or once they hold `maxPassages`), their passages embedded in calls of at most
 // `maxPassages`, then each note's passages replaced on its own. When a call for several notes fails, the first note is
-// tried alone, in smaller and smaller calls while the model runs out of time, so a slow one still gets through the vault. Another step is enqueued while pending notes remain. A failed embedding
+// tried alone, in smaller and smaller calls while the model refuses them, so a slow or a strict one still gets through the vault. Another step is enqueued while pending notes remain. A failed embedding
 // call writes nothing, records its code for the panel and asks the queue to retry later; a step repeated after a crash
 // redoes at most the notes it had not written.
 import { err, foldWords, ok, type Clock, type ErrorCode, type Result } from "@softure-ai/core";
@@ -9,9 +9,9 @@ import type { Queryable } from "@softure-ai/db";
 import type { FileStorage } from "@softure-ai/files";
 import type { Embedder } from "@softure-ai/llm";
 import { createAccountNoteStorage } from "../storage/note-storage.ts";
-import { requestSync } from "../sync/sync-store.ts";
+import { forgetMissingCopies } from "../sync/missing-copies.ts";
 import { decodeNoteText } from "../toc/note-text.ts";
-import { acquireIndexLease, clearIndexFailure, deleteNoteVersion, listPendingNotes, recordIndexFailure, releaseIndexLease, replaceNotePassages, type IndexedPassage, type PendingNote } from "./index-store.ts";
+import { acquireIndexLease, clearIndexFailure, listPendingNotes, recordIndexFailure, releaseIndexLease, replaceNotePassages, type IndexedPassage, type PendingNote } from "./index-store.ts";
 import { describePassage, splitIntoPassages, type Passage } from "./split-into-passages.ts";
 
 export interface IndexLimits {
@@ -126,8 +126,8 @@ async function indexPendingNotes(ctx: IndexContext, input: { readonly userId: st
 }
 
 /**
- * The vectors of the notes' passages in order, in calls of at most `maxPassages`. A single note whose call times out is
- * tried in calls half the size, down to one passage, for as long as `maxMs` allows; any other failure ends it.
+ * The vectors of the notes' passages in order, in calls of at most `maxPassages`. A single note whose call fails is
+ * tried in calls half the size, down to one passage, for as long as `maxMs` allows.
  */
 async function embedNotes(
   ctx: Pick<IndexContext, "embedder" | "clock">,
@@ -147,12 +147,15 @@ async function embedNotes(
       vectors.push(...embedded.value.embeddings);
       continue;
     }
-    const canShrink = notes.length === 1 && embedded.error === "llm.timeout" && size > 1 && clock.now().getTime() - startedAt < limits.maxMs;
+    const canShrink = notes.length === 1 && SHRINKING_ERRORS.has(embedded.error) && size > 1 && clock.now().getTime() - startedAt < limits.maxMs;
     if (!canShrink) return err(embedded.error);
     size = Math.ceil(size / 2);
   }
   return ok(vectors);
 }
+
+/** A model out of time, and a server that takes fewer texts a call, which the adapter reports as unavailable. */
+const SHRINKING_ERRORS: ReadonlySet<ErrorCode> = new Set<ErrorCode>(["llm.timeout", "llm.unavailable"]);
 
 interface ReadOutcome {
   readonly read: readonly ReadNote[];
@@ -180,18 +183,4 @@ async function readNotes(ctx: IndexContext, userId: string, pending: readonly Pe
     read.push({ note, passages });
   }
   return { read, missing };
-}
-
-/**
- * A copy missing from the store has nothing to index. Its row goes (its passages with it), so search never answers a
- * note that cannot be read, and a full sync is asked for: the source's cursor has not moved, so only a sync that
- * compares everything copies the note again.
- */
-async function forgetMissingCopies(ctx: IndexContext, userId: string, missing: readonly PendingNote[]): Promise<void> {
-  let hasForgotten = false;
-  for (const note of missing) {
-    if (await deleteNoteVersion(ctx.db, { userId, path: note.path, version: note.version })) hasForgotten = true;
-  }
-  // A row a sync removed meanwhile was not lost: its note left the source or the picks, nothing is to copy again.
-  if (hasForgotten) await requestSync(ctx.db, { userId, now: ctx.clock.now(), resetCursor: true });
 }

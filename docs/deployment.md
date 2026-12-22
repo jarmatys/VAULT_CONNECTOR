@@ -75,7 +75,7 @@ Restore after a loss: `@softure-ai/backup`'s README, sections "Restore and verif
 | `APP_DOMAIN` | variable | The bare host the Worker serves, e.g. the product's domain (no scheme, no path). |
 | `HYPERDRIVE_ID` | variable | The id of the Hyperdrive configuration (32 hex characters). |
 | `CLOUDFLARE_ACCOUNT_ID` | variable | The Cloudflare account id (32 hex characters). |
-| `CLOUDFLARE_API_TOKEN` | secret | A token with "Workers Scripts: Edit" and "Workers AI: Read" on the account and "Workers Routes: Edit" plus "DNS: Edit" on the zone (the custom domain). |
+| `CLOUDFLARE_API_TOKEN` | secret | A token with "Workers Scripts: Edit", "Workers AI: Read" and "Hyperdrive: Read" on the account and "Workers Routes: Edit" plus "DNS: Edit" on the zone (the custom domain). |
 | `MIGRATE_DATABASE_URL` | secret | The direct (not pooled) Postgres URL of the migrator role, `sslmode=require`. Used on the runner only. |
 | `BACKUP_S3_ENDPOINT` | variable | The R2 S3 endpoint of the EU jurisdiction (`https://<account>.eu.r2.cloudflarestorage.com`). |
 | `BACKUP_S3_REGION` | variable | `auto`. |
@@ -95,7 +95,7 @@ the operator are not secret, but the public repository does not name them, so th
 | `MAILING_UNSUBSCRIBE_SECRET` | Signs the unsubscribe links of list mail (`openssl rand -hex 32`). |
 | `SOFTURE_EMAIL_KEY_SECRET` | Keys every e-mail address the mail ledger, opt-outs and consents store (`openssl rand -base64 32`, 32 characters or more). Set it once: changing it forgets every opt-out and consent recorded by address. |
 | `GH_AUTH_CLIENT_ID`, `GH_AUTH_CLIENT_SECRET` | The GitHub App used for sign-in; callback `https://<APP_DOMAIN>/api/auth/oidc/github/callback`. |
-| `GH_APP_ID`, `GH_APP_SLUG`, `GH_APP_PRIVATE_KEY` | The same App's id, its URL name and its private key (PEM, newlines kept or escaped as `\n`), used to read the repository an account connects. Permissions: Contents and Metadata read-only; setup URL `https://<APP_DOMAIN>/panel/source/github/setup`, callback also `https://<APP_DOMAIN>/panel/source/github/callback`. |
+| `GH_APP_ID`, `GH_APP_SLUG`, `GH_APP_PRIVATE_KEY` | The same App's id, its URL name and its private key (PEM, newlines kept or escaped as `\n`), used to read the repository an account connects. Permissions: Contents and Metadata read-only on the repository, "Email addresses" read-only on the account (sign-in reads the verified address); setup URL `https://<APP_DOMAIN>/panel/source/github/setup`, callback also `https://<APP_DOMAIN>/panel/source/github/callback`. |
 | `GH_WEBHOOK_SECRET` | The same App's webhook secret (`openssl rand -hex 32`); webhook URL `https://<APP_DOMAIN>/api/webhooks/github`, event "Push" only. A push then syncs at once; without it the five-minute check alone follows the vaults. |
 | `VAULT_S3_ENDPOINT`, `VAULT_S3_BUCKET` | The note store: an R2 bucket with the EU jurisdiction (`https://<account>.eu.r2.cloudflarestorage.com`) holding the copies of the shared notes. |
 | `VAULT_S3_ACCESS_KEY_ID`, `VAULT_S3_SECRET_ACCESS_KEY` | An R2 API token with Object Read and Write on the note bucket only. |
@@ -137,7 +137,9 @@ owner's word for the first release.
    the self-hosted stack (usage and rows on the schemas, default privileges for tables the migrator creates later, the
    migrations ledger read-only). The Worker never connects as the migrator.
 3. **Hyperdrive.** Read the app role's URL without leaving it in the shell's history (`read -rs APP_ROLE_URL`), then `npx wrangler
-   hyperdrive create vaultconnector --connection-string="$APP_ROLE_URL"` with the account's token; put the printed id into `HYPERDRIVE_ID`.
+   hyperdrive create vaultconnector --connection-string="$APP_ROLE_URL" --caching-disabled` with the account's token; put the printed id into `HYPERDRIVE_ID`.
+   Caching must be off: by default Hyperdrive answers a repeated read from its cache for a minute, writes do not clear it,
+   and sessions, shared folders and the sync would then work on old rows. A release refuses a configuration that caches.
 4. **Backup storage.** An R2 bucket with the EU jurisdiction, with an object lock of 30 days and a lifecycle rule
    that deletes objects after 31 days (`npx --package=@softure-ai/backup softure-backup lifecycle` prints the rule). Two R2 API tokens scoped to
    that bucket: write-only (Object Write) for `production`, read-only (Object Read) for `backup-verify`.

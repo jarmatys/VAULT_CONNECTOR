@@ -2,6 +2,7 @@
 // them (`runDueJobs`): picked notes copied and nothing else, changes followed, unpicked copies removed, other accounts
 // untouched, steps within their budget on a 5,000-note vault, a push seen by the five-minute check within ten minutes,
 // keys without the account id, and the source's failures.
+import { readFileSync } from "node:fs";
 import { createTestAccount } from "@softure-ai/auth/testing";
 import { createTestClock, err, type TestClock } from "@softure-ai/core";
 import type { TestDatabase } from "@softure-ai/db/testing";
@@ -175,6 +176,25 @@ describe("the first sync", () => {
       expect(key).not.toContain(aliceId);
       expect(key).not.toContain("Work");
     }
+  });
+});
+
+describe("a database restored without its note store", () => {
+  it("has every note copied again after the statements of the self-hosting guide", async () => {
+    await connect(aliceId, VAULT, ["Work"]);
+    await sync(aliceId);
+    for (const key of [...storage.objects().keys()]) await storage.delete(key);
+    await sync(aliceId);
+    expect(storage.objects().size).toBe(0);
+
+    const guide = readFileSync(new URL("../../../docs/self-hosting.md", import.meta.url), "utf8");
+    const statements = /"BEGIN; (.+) COMMIT;"/.exec(guide)?.[1]?.split(";").filter((statement) => statement.trim() !== "") ?? [];
+    expect(statements).toHaveLength(2);
+    for (const statement of statements) await database.db.execute(sql.raw(statement));
+
+    await sync(aliceId);
+    expect(await readCopy(aliceId, "Work/Clients/Acme.md")).toBe("# Acme\nNotes");
+    expect(storage.objects().size).toBe(2);
   });
 });
 
