@@ -12,7 +12,8 @@ folders you picked, never writes, and never reaches another account's notes.** T
 
 - **Your account:** email, a password hash (or your GitHub identity), and the consent you gave when registering.
 - **Your source:** which repository, bucket or Dropbox folder you connected. A bucket's key pair and a Dropbox token
-  are stored only encrypted, and only the part of the app that reads your source can open them.
+  are stored only encrypted, as are the session and the vault key of a vault in Obsidian Sync, and only the part of
+  the app that reads your source can open them. Your Obsidian password is never stored.
 - **The copy:** the notes of the folders you picked, in a separate area per account whose name is derived from a
   secret and your account id, and the search index built from them. Notes outside the picked folders are never
   copied; unpicking a folder removes its notes from the copy at the next sync.
@@ -23,7 +24,8 @@ The hosted version runs on Cloudflare with storage in the EU and a Postgres data
 ## Read-only, end to end
 
 - The source is read with read-only access: a GitHub App limited to one repository's contents, a bucket key that
-  can only list and read, read access to one Dropbox folder.
+  can only list and read, read access to Dropbox. Obsidian Sync has no read-only access to grant, so there
+  VaultConnector holds a session of your account and only reads with it.
 - The MCP server has no tool that writes. Every token, however it was issued, can only read.
 - Assistants connect through OAuth 2.1 with your consent on VaultConnector's own page; you see which account you are
   granting and can disconnect any assistant at once.

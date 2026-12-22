@@ -200,8 +200,9 @@ function resolveSearchFolder(requested: string, shared: SharedNotes): string | n
     for (let length = 1; length <= segments.length; length += 1) folders.add(segments.slice(0, length).join("/"));
   }
   const candidates = [...folders].filter(isShared);
-  // A folder under a pick that holds no note yet is still searchable by its exact name.
-  return matchFolder(requested, candidates) ?? (isShared(requested) ? requested : null);
+  // A folder under a pick that holds no note yet is still searchable by its exact name. No folder's name holds a control
+  // character, and the database refuses some of them, after the query was already embedded.
+  return matchFolder(requested, candidates) ?? (isShared(requested) && !/\p{Cc}/u.test(requested) ? requested : null);
 }
 
 export interface SearchAnswerInput {

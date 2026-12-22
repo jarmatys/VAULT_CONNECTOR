@@ -90,6 +90,6 @@ function openStoredS3Source(
   if (!location.ok) return err("vault.source_location_refused");
   const credentials = openS3Credentials(settings.keyring, source.userId, source.sealedCredentials);
   if (credentials === null) return err("vault.source_credentials_unreadable");
-  const fetch = selectS3Fetch({ allowPrivateEndpoints: settings.allowPrivateEndpoints, ...seams });
+  const fetch = selectS3Fetch({ allowPrivateEndpoints: settings.allowPrivateEndpoints, endpoint: location.value.endpoint, ...seams });
   return ok(createS3Source({ location: location.value, credentials, ...(fetch === undefined ? {} : { fetch }) }));
 }

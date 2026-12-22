@@ -12,7 +12,7 @@ missing vault source, or a case where the assistant did not find the right note.
 
 ## Running it locally
 
-Node 22.18 or later and a Postgres 16 with pgvector (the CI uses the `pgvector/pgvector:pg16` image). The database
+Node 22.18 or later and a Postgres 16 or later with pgvector (the CI uses the `pgvector/pgvector:pg17` image). The database
 address comes from `DATABASE_URL`; without it the app uses `postgresql://postgres:postgres@localhost:5432/vaultconnector`.
 
 ```bash
@@ -47,7 +47,7 @@ cookie and reads only daily counters.
 The e2e suite needs none of these: it starts a fake GitHub and a mail outbox (`e2e/fake-services.mjs`) next to the app.
 
 The app runs on two hosts from the same code: Node (self-hosted) and Cloudflare Workers through OpenNext, chosen by
-`SOFTURE_HOST=cloudflare` at build time. `wrangler.jsonc` serves local development and the e2e suite only.
+`SOFTURE_HOST=cloudflare` at build time. The top level of `wrangler.jsonc` serves local development and the e2e suite; `env.production` is what a release deploys.
 
 ## Pull requests
 

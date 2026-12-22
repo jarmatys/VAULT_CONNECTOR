@@ -27,7 +27,8 @@ docker compose up -d --build --wait
 
 `--wait` returns once Postgres, the note store, the app and the worker are healthy; the migration and the bucket
 step run once and exit before the app starts. `docker compose ps` shows the state, `docker compose logs -f app worker`
-the logs. Open your domain and register the first account.
+the logs. Open your domain and register the first account. Then close registration, unless strangers may use your
+instance: set `SOFTURE_SWITCH_AUTH_REGISTRATION_CLOSED=true` in `.env` and run the `up` command again.
 
 ### What compose starts
 
@@ -71,7 +72,8 @@ change the code, set `SOURCE_CODE_URL` to your fork: the AGPL-3.0 asks you to of
 plan. Compose sets `PLAN_LIMITS=unlimited`, so a self-hosted instance has none of those limits; set any other value
 (for example `PLAN_LIMITS=enforced`) to apply the hosted plans' limits.
 
-**Admins.** Put your email in `ADMIN_EMAILS` (after registering) to open `/admin/jobs` and `/admin/alerts`.
+**Admins.** Put your email in `ADMIN_EMAILS` (after registering) to open `/admin/jobs`, `/admin/alerts` and
+`/admin/billing`. Register first: addresses are not verified, so a listed address is an admin for whoever registers it.
 
 **Buckets on your own network.** An account's own bucket source refuses private and local addresses (`localhost`,
 `10.x`, `192.168.x`, plain `http`), so a shared instance cannot be pointed at its own network. On an instance only you

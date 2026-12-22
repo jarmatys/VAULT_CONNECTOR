@@ -367,6 +367,13 @@ describe("searching the shared notes", () => {
     });
   });
 
+  it("refuses a folder with a control character as one that is not shared", async () => {
+    const { accessToken } = await connectAssistant(aliceId);
+    const refused = await callTool(accessToken, "search_vault", { query: "notes", folder: "Work/\u0000" });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toMatch(/^No shared folder /);
+  });
+
   it("names the shared folders between the markers, a marker in a folder's name defused, when a folder is unknown", async () => {
     const carolId = await fixture.createAccount("carol@example.com");
     await fixture.connect(carolId, CAROL_VAULT, ["\u017Bycie", TRAP_FOLDER]);
