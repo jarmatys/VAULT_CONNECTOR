@@ -33,6 +33,21 @@ export async function listPendingNotes(db: Queryable, input: { readonly userId: 
   return result.rows.map((row) => ({ path: row.path, version: row.version, title: row.title }));
 }
 
+/** Takes the account's indexing until `until`; false when another step holds it or the account has no source. */
+export async function acquireIndexLease(db: Queryable, input: { readonly userId: string; readonly now: Date; readonly until: Date }): Promise<boolean> {
+  const result = await db.execute<{ id: string }>(sql`
+    UPDATE vault.sources SET index_lease_until = ${input.until.toISOString()}
+    WHERE user_id = ${input.userId} AND (index_lease_until IS NULL OR index_lease_until <= ${input.now.toISOString()})
+    RETURNING id`);
+  return result.rows.length > 0;
+}
+
+/** Releases the lease taken until `until`; a later step's lease (another `until`) stays. */
+export async function releaseIndexLease(db: Queryable, input: { readonly userId: string; readonly until: Date }): Promise<void> {
+  await db.execute(sql`
+    UPDATE vault.sources SET index_lease_until = NULL WHERE user_id = ${input.userId} AND index_lease_until = ${input.until.toISOString()}`);
+}
+
 /** Accounts with a note whose passages are missing or out of date. */
 export async function listAccountsToIndex(db: Queryable, model: string): Promise<string[]> {
   const result = await db.execute<{ user_id: string }>(sql`

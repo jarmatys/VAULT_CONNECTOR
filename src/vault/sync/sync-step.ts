@@ -86,6 +86,18 @@ export type SyncStepResult =
 const DEFAULT_RETRY_SECONDS = 60;
 
 export async function runSyncStep(ctx: SyncContext, input: { readonly userId: string; readonly trigger: SyncTrigger }): Promise<SyncStepResult> {
+  // The next step is enqueued once this one has let the account go; taken earlier, it would find it busy and be lost.
+  let isContinued = false;
+  const continueSync = (): Promise<void> => {
+    isContinued = true;
+    return Promise.resolve();
+  };
+  const result = await runLeasedStep({ ...ctx, continueSync }, input);
+  if (isContinued) await ctx.continueSync(input.userId);
+  return result;
+}
+
+async function runLeasedStep(ctx: SyncContext, input: { readonly userId: string; readonly trigger: SyncTrigger }): Promise<SyncStepResult> {
   const limits = { ...DEFAULT_SYNC_LIMITS, ...ctx.limits };
   const storage = createAccountNoteStorage(ctx.storage, ctx.keySecret, input.userId);
   const source = await findSource(ctx.db, input.userId);

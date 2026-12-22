@@ -10,7 +10,7 @@ import type { Embedder } from "@softure-ai/llm";
 import { createAccountNoteStorage } from "../storage/note-storage.ts";
 import { requestSync } from "../sync/sync-store.ts";
 import { decodeNoteText } from "../toc/note-text.ts";
-import { clearIndexFailure, deleteNoteVersion, listPendingNotes, recordIndexFailure, replaceNotePassages, type IndexedPassage, type PendingNote } from "./index-store.ts";
+import { acquireIndexLease, clearIndexFailure, deleteNoteVersion, listPendingNotes, recordIndexFailure, releaseIndexLease, replaceNotePassages, type IndexedPassage, type PendingNote } from "./index-store.ts";
 import { describePassage, splitIntoPassages, type Passage } from "./split-into-passages.ts";
 
 export interface IndexLimits {
@@ -20,9 +20,11 @@ export interface IndexLimits {
   readonly maxMs: number;
   /** How long to wait before retrying after the model failed. */
   readonly retryAfterSeconds: number;
+  /** How long a step holds the account's indexing; past it a crashed step's account is free again. */
+  readonly leaseMs: number;
 }
 
-const DEFAULT_INDEX_LIMITS: IndexLimits = { maxNotes: 20, maxMs: 20_000, retryAfterSeconds: 300 };
+const DEFAULT_INDEX_LIMITS: IndexLimits = { maxNotes: 20, maxMs: 20_000, retryAfterSeconds: 300, leaseMs: 120_000 };
 
 /** The `search_text` column's limit; folding can lengthen a text (one ligature may become a whole phrase). */
 const MAX_SEARCH_TEXT_LENGTH = 8_000;
@@ -44,6 +46,8 @@ export interface IndexContext {
 
 export type IndexStepResult =
   | { readonly kind: "idle" }
+  /** Another step indexes the account; it goes on until no note is pending, or the account has no source left. */
+  | { readonly kind: "busy" }
   | { readonly kind: "indexed"; readonly notes: number; readonly continued: boolean }
   /** The embedding model failed; nothing was written. */
   | { readonly kind: "retry"; readonly error: ErrorCode; readonly retryAfterSeconds: number };
@@ -55,7 +59,28 @@ interface ReadNote {
 
 export async function runIndexStep(ctx: IndexContext, input: { readonly userId: string }): Promise<IndexStepResult> {
   const limits = { ...DEFAULT_INDEX_LIMITS, ...ctx.limits };
-  const model = ctx.embedder?.modelId ?? KEYWORD_ONLY_MODEL;
+  const now = ctx.clock.now();
+  const until = new Date(now.getTime() + limits.leaseMs);
+  if (!(await acquireIndexLease(ctx.db, { userId: input.userId, now, until }))) return { kind: "busy" };
+  let result: IndexStepResult;
+  try {
+    result = await indexPendingNotes(ctx, input, limits);
+  } finally {
+    await releaseIndexLease(ctx.db, { userId: input.userId, until });
+  }
+  if (result.kind !== "indexed") return result;
+  // Looked up after the release: a note that became pending during the step may have sent its own step away as busy.
+  const continued = (await listPendingNotes(ctx.db, { userId: input.userId, model: getModelId(ctx), limit: 1 })).length > 0;
+  if (continued) await ctx.continueIndex(input.userId);
+  return { ...result, continued };
+}
+
+function getModelId(ctx: IndexContext): string {
+  return ctx.embedder?.modelId ?? KEYWORD_ONLY_MODEL;
+}
+
+async function indexPendingNotes(ctx: IndexContext, input: { readonly userId: string }, limits: IndexLimits): Promise<IndexStepResult> {
+  const model = getModelId(ctx);
   const pending = await listPendingNotes(ctx.db, { userId: input.userId, model, limit: limits.maxNotes });
   if (pending.length === 0) {
     await clearIndexFailure(ctx.db, input.userId);
@@ -86,9 +111,7 @@ export async function runIndexStep(ctx: IndexContext, input: { readonly userId: 
     await replaceNotePassages(ctx.db, { userId: input.userId, path: entry.note.path, version: entry.note.version, model, passages, now: ctx.clock.now() });
   }
   await clearIndexFailure(ctx.db, input.userId);
-  const continued = pending.length === limits.maxNotes || read.length + missing.length < pending.length;
-  if (continued) await ctx.continueIndex(input.userId);
-  return { kind: "indexed", notes: read.length, continued };
+  return { kind: "indexed", notes: read.length, continued: false };
 }
 
 interface ReadOutcome {

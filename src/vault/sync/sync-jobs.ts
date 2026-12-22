@@ -17,7 +17,7 @@ import { NO_CAPS, type NoteCaps } from "../limits/account-limits.ts";
 import { createVaultStorage, readVaultStorageSettings } from "../storage/storage-settings.ts";
 import { runSyncStep, type SyncLimits, type SyncStepResult } from "./sync-step.ts";
 import { VAULT_SYNC_CHECK_QUEUE, VAULT_SYNC_QUEUE } from "./sync-queues.ts";
-import { listAccountsToCheck, SYNC_TRIGGERS, type SyncTrigger } from "./sync-store.ts";
+import { listAccountsToCheck, requestSync, SYNC_TRIGGERS, type SyncTrigger } from "./sync-store.ts";
 
 export { VAULT_SYNC_CHECK_QUEUE, VAULT_SYNC_QUEUE } from "./sync-queues.ts";
 
@@ -50,11 +50,15 @@ export function readVaultSyncDependencies(env: Readonly<Record<string, string | 
   };
 }
 
-/** Enqueues a step for the account, merged with one already pending. */
+/**
+ * Enqueues a step for the account, merged with one already pending or running. A push or a change of picks also leaves
+ * a request on the source, so a running step it merged into, which may have listed the vault already, starts another.
+ */
 export async function enqueueVaultSync(
   ctx: { readonly db: Queryable; readonly clock: Clock; readonly config: SoftureConfig },
   input: { readonly userId: string; readonly trigger: SyncTrigger },
 ): Promise<void> {
+  if (input.trigger !== "schedule") await requestSync(ctx.db, { userId: input.userId, now: ctx.clock.now() });
   await enqueueJob(ctx, { queue: VAULT_SYNC_QUEUE, payload: input, dedupKey: `vault.sync:${input.userId}`, origin: `vault.${input.trigger}` });
 }
 
