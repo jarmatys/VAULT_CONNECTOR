@@ -11,6 +11,7 @@ import type { SourceErrorCode, VaultSource } from "../sources/source.ts";
 import type { SourceOpener, SourceOpenErrorCode } from "../sources/open-source.ts";
 import { findSource, recordSourceCheck, type StoredSource } from "../sources/store.ts";
 import { createAccountNoteStorage, type AccountNoteStorage } from "../storage/note-storage.ts";
+import { decodeNoteText } from "../toc/note-text.ts";
 import { extractNoteToc } from "../toc/note-toc.ts";
 import { isEmptyPlan, MAX_NOTE_BYTES, planSync, type SyncPlan } from "./sync-plan.ts";
 import {
@@ -268,7 +269,7 @@ async function handleItem(
     await dropItem(ctx.db, { runId: run.id, path: item.path, reason: "too_large" });
     return { kind: "done" };
   }
-  const text = new TextDecoder("utf-8").decode(bytes.value).normalize("NFC");
+  const text = decodeNoteText(bytes.value).normalize("NFC");
   await input.storage.putNote(item.path, bytes.value);
   await recordCopied(ctx.db, {
     userId: input.userId,
