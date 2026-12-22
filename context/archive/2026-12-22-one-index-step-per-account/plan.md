@@ -13,7 +13,7 @@
 
 ## Progress
 
-- [x] Phase 1: the three tests fail without the change (16 texts embedded instead of 12) and pass with it; index, sync, limits and reviewer suites green.
+- [x] Phase 1: the three tests fail without the change (16 texts embedded instead of 12) and pass with it; index, sync, limits and reviewer suites green. The search fixtures index an account without a source, which the lease turned into an endless loop in the test harness; they connect one now, and a busy account ends the harness with an error.
 
 ## Decisions (auto)
 
