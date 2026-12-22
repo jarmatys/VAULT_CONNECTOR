@@ -47,7 +47,7 @@ beforeEach(async () => {
   storage = createMemoryStorage();
   ctx = { db: database.db, clock, config };
   userId = (await createTestAccount(database.db, { email: "alice@example.com", password: "a long test password", createdAt: T0 })).id;
-  sourceId = (await saveGithubSource(database.db, { userId, installationId: 7, repository: { id: 501, fullName: "alice/notes", defaultBranch: "main" }, now: T0 })).id;
+  sourceId = (await saveGithubSource(database.db, { userId, installationId: 7, githubUserId: 1001, repository: { id: 501, fullName: "alice/notes", defaultBranch: "main" }, now: T0 })).id;
   expect((await saveSharedFolders(database.db, { userId, paths: ["Work"], knownFolders: new Set(["Work"]), now: T0 })).ok).toBe(true);
 });
 

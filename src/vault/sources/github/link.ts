@@ -7,9 +7,9 @@
 //    authorization (PKCE; instant for a person who signed in with GitHub).
 // 3. `completeGithubLink`: the state is consumed; the user's own token must reach that installation (the proof it is
 //    theirs), the installation must reach exactly one repository with contents read-only, and only then is the
-//    source saved. The user token is used for that one call and dropped.
-// `checkGithubSource` re-checks a saved link as the App: an uninstalled or suspended installation, or one that no
-// longer reaches the repository, marks the source disconnected.
+//    source saved, with the person's GitHub account id. The user token is used for those two calls and dropped.
+// `checkGithubSource` re-checks a saved link as the App: an uninstalled or suspended installation, one that no longer
+// reaches the repository, or a person who may no longer read it marks the source disconnected.
 import { err, ok, type Clock, type FetchFunction, type Result } from "@softure-ai/core";
 import {
   createGithubInstallationToken,
@@ -24,16 +24,18 @@ import type { Queryable } from "@softure-ai/db";
 import { toSourceFailure, type SourceResult, type VaultSource } from "../source.ts";
 import { attachInstallationToLinkState, consumeLinkState, createLinkState, replaceWaitingLinkState } from "../link-state-store.ts";
 import { recordSourceCheck, saveGithubSource, type StoredGithubSource } from "../store.ts";
+import { createIdentifiedFetch } from "../../../lib/identified-fetch.ts";
 import type { GithubSourceSettings } from "../../settings.ts";
 import { createGithubSource } from "./github-source.ts";
 import { watchRefusals } from "./rate-limit.ts";
+import { checkReaderAccess, readGithubUserId } from "./reader-access.ts";
 
 /** Where GitHub sends the browser back; both are registered on the GitHub App (setup URL, callback URL). */
 export const GITHUB_SETUP_PATH = "/panel/source/github/setup";
 export const GITHUB_CALLBACK_PATH = "/panel/source/github/callback";
 
 /**
- * How often viewing the source re-checks it with GitHub. Each check spends three calls of the App's shared rate limit,
+ * How often viewing the source re-checks it with GitHub. Each check spends five calls of the App's shared rate limit,
  * so reloading the screen must not spend more than this.
  */
 export const SOURCE_CHECK_INTERVAL_MS = 60 * 1000;
@@ -143,7 +145,7 @@ export async function completeGithubLink(ctx: GithubLinkContext, userId: string,
   if (link === null) return err("vault.link_expired");
   if (params.error !== null || params.code === null) return err("vault.link_denied");
 
-  const callOptions = ctx.fetch === undefined ? {} : { fetch: ctx.fetch };
+  const callOptions = { fetch: createIdentifiedFetch(ctx.fetch) };
   const userToken = await exchangeGithubUserCode(
     { clientId: ctx.settings.clientId, clientSecret: ctx.settings.clientSecret, code: params.code, redirectUri: callbackUrl(ctx), codeVerifier: link.codeVerifier },
     callOptions,
@@ -154,6 +156,9 @@ export async function completeGithubLink(ctx: GithubLinkContext, userId: string,
   const [repository] = reachable.value.repositories;
   if (reachable.value.totalCount !== 1 || repository === undefined) return err("vault.link_one_repository");
 
+  const githubUserId = await readGithubUserId(userToken.value, callOptions.fetch);
+  if (!githubUserId.ok) return err("vault.link_unavailable");
+
   const installation = await getGithubAppInstallation(toCredentials(ctx.settings), link.installationId, callOptions);
   if (!installation.ok) return err(installation.error === "connections.github_app_not_found" ? "vault.link_not_yours" : "vault.link_unavailable");
   if (installation.value.repositorySelection !== "selected") return err("vault.link_one_repository");
@@ -163,6 +168,7 @@ export async function completeGithubLink(ctx: GithubLinkContext, userId: string,
   const saved = await saveGithubSource(ctx.db, {
     userId,
     installationId: link.installationId,
+    githubUserId: githubUserId.value,
     repository: { id: repository.id, fullName: repository.fullName, defaultBranch: repository.defaultBranch },
     now: ctx.clock.now(),
   });
@@ -185,12 +191,15 @@ export function isSourceCheckDue(source: StoredGithubSource, now: Date): boolean
   return now.getTime() - source.checkedAt.getTime() >= SOURCE_CHECK_INTERVAL_MS;
 }
 
-/** The account's repository as a vault source, with a read-only token of that one repository minted once per adapter. */
+/**
+ * The account's repository as a vault source, with a read-only token of that one repository minted once per adapter, and
+ * only for a person who may still read it: every sync step and every listing asks again.
+ */
 export function createAccountGithubSource(ctx: Pick<GithubLinkContext, "settings" | "fetch">, source: StoredGithubSource): VaultSource {
-  const callOptions = ctx.fetch === undefined ? {} : { fetch: ctx.fetch };
+  const callOptions = { fetch: createIdentifiedFetch(ctx.fetch) };
   return createGithubSource({
     repository: { id: source.repositoryId, fullName: source.repositoryFullName, branch: source.defaultBranch },
-    getToken: () => mintToken(ctx.settings, source, callOptions),
+    getToken: () => mintReaderToken(ctx.settings, source, callOptions),
     ...callOptions,
   });
 }
@@ -198,31 +207,42 @@ export function createAccountGithubSource(ctx: Pick<GithubLinkContext, "settings
 type LinkOutcome = { readonly kind: "connected"; readonly repository: { readonly id: number; readonly fullName: string; readonly defaultBranch: string } } | { readonly kind: "disconnected" } | "unknown";
 
 async function readLinkOutcome(ctx: GithubLinkContext, source: StoredGithubSource): Promise<LinkOutcome> {
-  const callOptions = ctx.fetch === undefined ? {} : { fetch: ctx.fetch };
+  const callOptions = { fetch: createIdentifiedFetch(ctx.fetch) };
   const installation = await getGithubAppInstallation(toCredentials(ctx.settings), source.installationId, callOptions);
   if (!installation.ok) return installation.error === "connections.github_app_not_found" ? { kind: "disconnected" } : "unknown";
   if (installation.value.isSuspended) return { kind: "disconnected" };
   const token = await mintToken(ctx.settings, source, callOptions);
   if (!token.ok) return token.error === "source.disconnected" ? { kind: "disconnected" } : "unknown";
-  const watched = watchRefusals(ctx.fetch);
+  const watched = watchRefusals(callOptions.fetch);
   const repositories = await listGithubInstallationRepositories(token.value, { fetch: watched.fetch });
   if (!repositories.ok && watched.readRateLimitWait() !== undefined) return "unknown";
   if (!repositories.ok) return repositories.error === "connections.github_app_rejected" || repositories.error === "connections.github_app_not_found" ? { kind: "disconnected" } : "unknown";
   const repository = repositories.value.repositories.find((candidate) => candidate.id === source.repositoryId);
-  return repository === undefined ? { kind: "disconnected" } : { kind: "connected", repository };
+  if (repository === undefined) return { kind: "disconnected" };
+  const access = await checkReaderAccess({ ...source, repositoryFullName: repository.fullName }, { token: token.value, fetch: callOptions.fetch });
+  if (access.ok) return { kind: "connected", repository };
+  return access.error === "source.disconnected" ? { kind: "disconnected" } : "unknown";
+}
+
+/** A token (`mintToken`) once GitHub has confirmed that the person who connected the source may still read it. */
+async function mintReaderToken(settings: ConfiguredGithubSettings, source: StoredGithubSource, callOptions: { readonly fetch: FetchFunction }): Promise<SourceResult<string>> {
+  const token = await mintToken(settings, source, callOptions);
+  if (!token.ok) return token;
+  const access = await checkReaderAccess(source, { token: token.value, fetch: callOptions.fetch });
+  return access.ok ? token : access;
 }
 
 /**
- * A token of the one repository, contents read-only. A refusal (uninstalled, suspended, the repository unselected) is
+ * A token of the one repository, contents and metadata read-only. A refusal (uninstalled, suspended, the repository unselected) is
  * `disconnected`. A 401 refuses the App itself (its key, its id, the server's clock) and a 403 may be a rate limit: both
  * say nothing about the account, whose source must not go off for them.
  */
-async function mintToken(settings: ConfiguredGithubSettings, source: StoredGithubSource, callOptions: { readonly fetch?: FetchFunction }): Promise<SourceResult<string>> {
+async function mintToken(settings: ConfiguredGithubSettings, source: StoredGithubSource, callOptions: { readonly fetch: FetchFunction }): Promise<SourceResult<string>> {
   const watched = watchRefusals(callOptions.fetch);
   const token = await createGithubInstallationToken(toCredentials(settings), source.installationId, {
     fetch: watched.fetch,
     repositoryIds: [source.repositoryId],
-    permissions: { contents: "read" },
+    permissions: { contents: "read", metadata: "read" },
   });
   if (token.ok) return ok(token.value.token);
   const wait = watched.readRateLimitWait();

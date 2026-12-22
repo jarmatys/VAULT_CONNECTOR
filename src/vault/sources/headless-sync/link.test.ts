@@ -158,7 +158,7 @@ describe("connecting a remote sync vault", () => {
     expect((await connectHeadlessSyncVault(context(), aliceId, { token, vaultId: E2EE.id, keyHex: await e2eeKeyHex() })).ok).toBe(true);
     expect(await listSharedFolders(database.db, aliceId)).toEqual([]);
     await pick(aliceId, ["Work"]);
-    await saveGithubSource(database.db, { userId: aliceId, installationId: 7, repository: { id: 501, fullName: "alice/notes", defaultBranch: "main" }, now: clock.now() });
+    await saveGithubSource(database.db, { userId: aliceId, installationId: 7, githubUserId: 1001, repository: { id: 501, fullName: "alice/notes", defaultBranch: "main" }, now: clock.now() });
     expect(await listSharedFolders(database.db, aliceId)).toEqual([]);
     expect(await findSource(database.db, aliceId)).toMatchObject({ kind: "github", repositoryFullName: "alice/notes" });
   });

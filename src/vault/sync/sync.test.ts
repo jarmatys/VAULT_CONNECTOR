@@ -62,7 +62,7 @@ function handlers(limits: { maxFiles?: number } = {}) {
 
 /** Connects the account to a fake vault and picks folders. */
 async function connect(userId: string, files: Record<string, string>, picks: string[]): Promise<FakeSource> {
-  const stored = await saveGithubSource(database.db, { userId, installationId: 7, repository: REPOSITORY, now: clock.now() });
+  const stored = await saveGithubSource(database.db, { userId, installationId: 7, githubUserId: 1001, repository: REPOSITORY, now: clock.now() });
   const source = createFakeSource(files);
   sources.set(stored.id, source);
   if (picks.length > 0) await pick(userId, picks);

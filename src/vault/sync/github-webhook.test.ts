@@ -60,8 +60,8 @@ async function listSyncJobs() {
 
 describe("receiveGithubWebhook", () => {
   it("enqueues one sync step for each account following the pushed repository", async () => {
-    await saveGithubSource(database.db, { userId: aliceId, installationId: 7, repository: REPOSITORY, now: new Date() });
-    await saveGithubSource(database.db, { userId: bobId, installationId: 8, repository: { ...REPOSITORY, id: 502 }, now: new Date() });
+    await saveGithubSource(database.db, { userId: aliceId, installationId: 7, githubUserId: 1001, repository: REPOSITORY, now: new Date() });
+    await saveGithubSource(database.db, { userId: bobId, installationId: 8, githubUserId: 1001, repository: { ...REPOSITORY, id: 502 }, now: new Date() });
 
     const response = await deliver(pushBody());
 
@@ -71,7 +71,7 @@ describe("receiveGithubWebhook", () => {
   });
 
   it("enqueues nothing more for a replayed delivery", async () => {
-    await saveGithubSource(database.db, { userId: aliceId, installationId: 7, repository: REPOSITORY, now: new Date() });
+    await saveGithubSource(database.db, { userId: aliceId, installationId: 7, githubUserId: 1001, repository: REPOSITORY, now: new Date() });
 
     expect((await deliver(pushBody())).status).toBe(200);
     expect((await deliver(pushBody())).status).toBe(200);
@@ -80,7 +80,7 @@ describe("receiveGithubWebhook", () => {
   });
 
   it("answers 401 and enqueues nothing when the signature does not verify", async () => {
-    await saveGithubSource(database.db, { userId: aliceId, installationId: 7, repository: REPOSITORY, now: new Date() });
+    await saveGithubSource(database.db, { userId: aliceId, installationId: 7, githubUserId: 1001, repository: REPOSITORY, now: new Date() });
 
     const response = await deliver(pushBody(), { secret: "another-secret-0123456789abcdef0123" });
 
@@ -89,7 +89,7 @@ describe("receiveGithubWebhook", () => {
   });
 
   it("enqueues nothing for a push to another branch or for another event", async () => {
-    await saveGithubSource(database.db, { userId: aliceId, installationId: 7, repository: REPOSITORY, now: new Date() });
+    await saveGithubSource(database.db, { userId: aliceId, installationId: 7, githubUserId: 1001, repository: REPOSITORY, now: new Date() });
 
     expect((await deliver(pushBody({ ref: "refs/heads/draft" }), { deliveryId: "a1b2c3d4-0000-4000-8000-000000000002" })).status).toBe(200);
     expect((await deliver(JSON.stringify({ zen: "Keep it simple." }), { event: "ping", deliveryId: "a1b2c3d4-0000-4000-8000-000000000003" })).status).toBe(200);

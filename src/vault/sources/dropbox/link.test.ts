@@ -147,7 +147,7 @@ describe("connecting a Dropbox folder", () => {
   });
 
   it("keeps picks for a new grant to the same folder and drops them for another folder or kind", async () => {
-    await saveGithubSource(database.db, { userId: aliceId, installationId: 7, repository: { id: 501, fullName: "alice/notes", defaultBranch: "main" }, now: clock.now() });
+    await saveGithubSource(database.db, { userId: aliceId, installationId: 7, githubUserId: 1001, repository: { id: 501, fullName: "alice/notes", defaultBranch: "main" }, now: clock.now() });
     await pick(aliceId, ["Work"]);
     await link(aliceId);
     expect(await listSharedFolders(database.db, aliceId)).toEqual([]);
@@ -157,7 +157,7 @@ describe("connecting a Dropbox folder", () => {
     await link(aliceId, "Obsidian");
     expect(await listSharedFolders(database.db, aliceId)).toEqual([]);
     await pick(aliceId, ["Work"]);
-    await saveGithubSource(database.db, { userId: aliceId, installationId: 7, repository: { id: 501, fullName: "alice/notes", defaultBranch: "main" }, now: clock.now() });
+    await saveGithubSource(database.db, { userId: aliceId, installationId: 7, githubUserId: 1001, repository: { id: 501, fullName: "alice/notes", defaultBranch: "main" }, now: clock.now() });
     expect(await listSharedFolders(database.db, aliceId)).toEqual([]);
     expect(await findSource(database.db, aliceId)).toMatchObject({ kind: "github", repositoryFullName: "alice/notes" });
   });

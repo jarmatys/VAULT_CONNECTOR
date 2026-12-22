@@ -150,6 +150,13 @@ function readBody(request) {
   });
 }
 
+/** What GitHub answers about the person who connected a repository: who they are, and that they may still read it. */
+function readReaderAccess(path) {
+  const user = /^api\.github\.com\/user\/(\d+)$/.exec(path);
+  if (user !== null) return { id: Number(user[1]), login: `person-${user[1]}` };
+  return /^api\.github\.com\/repos\/[^/]+\/[^/]+\/collaborators\/[^/]+\/permission$/.test(path) ? { permission: "read" } : null;
+}
+
 /** The person signed in to the fake GitHub in this browser: `{ id, login, email, repositories }` as base64url JSON. */
 function readBrowserUser(request) {
   const cookie = (request.headers.cookie ?? "").split(/;\s*/).find((part) => part.startsWith("fake_github_user="));
@@ -163,8 +170,8 @@ function readBrowserUser(request) {
   }
 }
 
-function refuse(response, message) {
-  response.statusCode = 400;
+function refuse(response, message, status = 400) {
+  response.statusCode = status;
   response.end(message);
 }
 
@@ -395,6 +402,13 @@ async function answer(request, response) {
     const body = request.method === "POST" ? await readBody(request) : undefined;
     const headers = Object.fromEntries(Object.entries(request.headers).filter(([, value]) => typeof value === "string"));
     const path = `${host}/${rest.join("/")}`;
+    // As GitHub does: a Worker's fetch names no client by itself.
+    if (host === "api.github.com" && request.headers["user-agent"] === undefined) return refuse(response, "fake GitHub: a request needs a User-Agent header", 403);
+    const access = readReaderAccess(path);
+    if (access !== null) {
+      response.setHeader("content-type", "application/json");
+      return void response.end(JSON.stringify(access));
+    }
     const target = SIGN_IN_PATHS.has(path) ? github : app;
     const answered = await target.fetch(`https://${path}${url.search}`, { method: request.method, headers, body });
     response.statusCode = answered.status;

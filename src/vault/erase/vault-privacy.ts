@@ -197,7 +197,7 @@ function toExportedSource(row: SourceRow): ExportedSource {
     disconnectedAt: row.disconnected_at === null ? null : toIso(row.disconnected_at),
   };
   // The key pair, the Dropbox refresh token and the sync session with its vault key (all sealed), the Dropbox account
-  // id, the sync vault's id, host and salt, and the GitHub installation's ids are left out: secrets and internal ids,
+  // id, the sync vault's id, host and salt, and the GitHub installation's and person's ids are left out: secrets and internal ids,
   // not the account's data.
   if (row.kind === "s3") {
     return { ...base, kind: "s3", endpoint: row.s3_endpoint ?? "", region: row.s3_region ?? "", bucket: row.s3_bucket ?? "", prefix: row.s3_prefix ?? "" };

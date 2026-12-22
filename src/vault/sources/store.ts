@@ -23,6 +23,8 @@ interface StoredSourceBase {
 export interface StoredGithubSource extends StoredSourceBase {
   readonly kind: "github";
   readonly installationId: number;
+  /** The GitHub account that connected the repository; null on a source connected before it was kept. */
+  readonly githubUserId: number | null;
   readonly repositoryId: number;
   readonly repositoryFullName: string;
   readonly defaultBranch: string;
@@ -108,6 +110,7 @@ interface SourceRow extends Record<string, unknown> {
   readonly status: string;
   readonly github_installation_id: string | number | null;
   readonly github_repository_id: string | number | null;
+  readonly github_user_id: string | number | null;
   readonly repository_full_name: string | null;
   readonly default_branch: string | null;
   readonly s3_endpoint: string | null;
@@ -130,7 +133,7 @@ interface SourceRow extends Record<string, unknown> {
   readonly disconnected_at: string | Date | null;
 }
 
-const SOURCE_COLUMNS = sql`id, user_id, kind, status, github_installation_id, github_repository_id, repository_full_name, default_branch,
+const SOURCE_COLUMNS = sql`id, user_id, kind, status, github_installation_id, github_repository_id, github_user_id, repository_full_name, default_branch,
   s3_endpoint, s3_region, s3_bucket, s3_prefix, s3_credentials, dropbox_account_id, dropbox_folder, dropbox_credentials,
   headless_vault_id, headless_vault_name, headless_host, headless_salt, headless_encryption, headless_encryption_version,
   headless_credentials, connected_at, checked_at, disconnected_at`;
@@ -146,7 +149,7 @@ type SourceKind = StoredSource["kind"];
 
 /** The columns each kind of source fills; replacing a source clears every other kind's columns. */
 const KIND_COLUMNS = {
-  github: ["github_installation_id", "github_repository_id", "repository_full_name", "default_branch"],
+  github: ["github_installation_id", "github_repository_id", "github_user_id", "repository_full_name", "default_branch"],
   s3: ["s3_endpoint", "s3_region", "s3_bucket", "s3_prefix", "s3_credentials"],
   dropbox: ["dropbox_account_id", "dropbox_folder", "dropbox_credentials"],
   "headless-sync": [
@@ -202,7 +205,7 @@ async function replaceSource<K extends SourceKind>(
 /** Connects (or reconnects) the account to one repository of an installation; picks stay for the same repository. */
 export async function saveGithubSource(
   db: Queryable,
-  input: { readonly userId: string; readonly installationId: number; readonly repository: GithubRepositoryRecord; readonly now: Date },
+  input: { readonly userId: string; readonly installationId: number; readonly githubUserId: number; readonly repository: GithubRepositoryRecord; readonly now: Date },
 ): Promise<StoredGithubSource> {
   const saved = await replaceSource(db, {
     userId: input.userId,
@@ -210,6 +213,7 @@ export async function saveGithubSource(
     values: {
       github_installation_id: input.installationId,
       github_repository_id: input.repository.id,
+      github_user_id: input.githubUserId,
       repository_full_name: input.repository.fullName,
       default_branch: input.repository.defaultBranch,
     },
@@ -340,6 +344,7 @@ function toSource(row: SourceRow): StoredSource {
       ...base,
       kind: "github",
       installationId: Number(row.github_installation_id),
+      githubUserId: row.github_user_id === null ? null : Number(row.github_user_id),
       repositoryId: Number(row.github_repository_id),
       repositoryFullName: row.repository_full_name,
       defaultBranch: row.default_branch,

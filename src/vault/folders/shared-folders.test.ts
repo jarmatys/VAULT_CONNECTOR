@@ -50,7 +50,7 @@ describe("the shared folders store", () => {
     aliceId = (await createTestAccount(database.db, { email: "alice@example.com", password: "a long test password" })).id;
     bobId = (await createTestAccount(database.db, { email: "bob@example.com", password: "a long test password" })).id;
     for (const userId of [aliceId, bobId]) {
-      await saveGithubSource(database.db, { userId, installationId: 7, repository: NOTES, now: T0 });
+      await saveGithubSource(database.db, { userId, installationId: 7, githubUserId: 1001, repository: NOTES, now: T0 });
     }
   });
 
@@ -103,7 +103,7 @@ describe("the shared folders store", () => {
     await save(aliceId, ["Work"]);
     const readFrom = (await findSource(database.db, aliceId))?.connectedAt;
     expect(readFrom).toEqual(T0);
-    await saveGithubSource(database.db, { userId: aliceId, installationId: 7, repository: { id: 502, fullName: "alice/other", defaultBranch: "main" }, now: T1 });
+    await saveGithubSource(database.db, { userId: aliceId, installationId: 7, githubUserId: 1001, repository: { id: 502, fullName: "alice/other", defaultBranch: "main" }, now: T1 });
 
     const stale = await saveSharedFolders(database.db, { userId: aliceId, paths: ["Archive"], knownFolders: KNOWN, now: T1, sourceConnectedAt: T0 });
     expect(stale).toEqual({ ok: false, error: "vault.folder_unknown" });
@@ -122,10 +122,10 @@ describe("the shared folders store", () => {
 
   it("refuses a pick without a source, and forgets the picks when the source goes or the repository changes", async () => {
     await save(aliceId, ["Work"]);
-    await saveGithubSource(database.db, { userId: aliceId, installationId: 8, repository: NOTES, now: T1 });
+    await saveGithubSource(database.db, { userId: aliceId, installationId: 8, githubUserId: 1001, repository: NOTES, now: T1 });
     expect((await listSharedFolders(database.db, aliceId)).map((folder) => folder.path)).toEqual(["Work"]);
 
-    await saveGithubSource(database.db, { userId: aliceId, installationId: 8, repository: { ...NOTES, id: 777, fullName: "alice/other" }, now: T1 });
+    await saveGithubSource(database.db, { userId: aliceId, installationId: 8, githubUserId: 1001, repository: { ...NOTES, id: 777, fullName: "alice/other" }, now: T1 });
     expect(await listSharedFolders(database.db, aliceId)).toEqual([]);
 
     await save(aliceId, ["Work"]);

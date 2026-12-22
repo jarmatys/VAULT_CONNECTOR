@@ -21,12 +21,11 @@ import { defineSoftureConfig } from "@softure-ai/core";
 import { registerSoftureConfig } from "@softure-ai/core/next";
 import { featureSwitches } from "@softure-ai/feature-switches";
 import { jobs } from "@softure-ai/jobs";
-import { mailing, resend } from "@softure-ai/mailing";
+import { mailing } from "@softure-ai/mailing";
 import { MCP_RATE_LIMIT_BUCKETS, mcpAccess } from "@softure-ai/mcp-access";
 import { mcpAccessJobSchedules } from "@softure-ai/mcp-access/jobs";
 import { metering } from "@softure-ai/metering";
 import { createMeteringJobSchedules } from "@softure-ai/metering/jobs";
-import { fakeMailProvider } from "@softure-ai/mailing/testing";
 import { configureLogging } from "@softure-ai/observability";
 import { ops } from "@softure-ai/ops";
 import { privacy, PRIVACY_RATE_LIMIT_BUCKETS } from "@softure-ai/privacy";
@@ -44,6 +43,7 @@ import { readOperatorAlertSettings } from "./src/jobs/alert-settings.ts";
 import { selectBillingSchedules } from "./src/jobs/billing-jobs.ts";
 import { operator } from "./src/jobs/operator-module.ts";
 import { LEGAL_DOCUMENTS, LEGAL_PATHS } from "./src/lib/legal-documents.ts";
+import { createMailProvider } from "./src/lib/mail-provider.ts";
 import { FUNNEL_STEPS, LANDING_PATH, PRIVACY_POLICY_DOCUMENT, WAITLIST_PLACEMENT, WAITLIST_SCOPE } from "./src/site.ts";
 import { en } from "./src/messages/en.ts";
 import { ACCOUNT_PATH, ADMIN_BILLING_PATH, BILLING_PATH, BILLING_WEBHOOK_PATH, CONNECTORS_PATH, PANEL_PATH, PRIVACY_EXPORT_PATH } from "./src/panel-paths.ts";
@@ -58,7 +58,7 @@ import { VAULT_PURGE_QUEUES, VAULT_PURGE_SCHEDULES } from "./src/vault/limits/la
 import { VAULT_INDEX_QUEUES, VAULT_INDEX_SCHEDULES } from "./src/vault/index/index-queues.ts";
 import { VAULT_RATE_LIMIT_BUCKETS } from "./src/vault/sources/rate-limit.ts";
 import { VAULT_SYNC_QUEUE, VAULT_SYNC_QUEUES, VAULT_SYNC_SCHEDULES } from "./src/vault/sync/sync-queues.ts";
-import { readHost, readSettings, type MailTransport } from "./src/settings.ts";
+import { readHost, readSettings } from "./src/settings.ts";
 import { AGENT_READY_DESCRIPTION, AGENT_READY_NAME, AGENT_READY_PROVIDER, DOCS_SITEMAP_ENTRIES, HEALTH_PATH } from "./src/docs/agent-discovery.ts";
 import { DOCS_PATH } from "./src/docs/docs-content.ts";
 
@@ -98,11 +98,6 @@ function createAlertChannels(): Record<string, AlertChannel> {
     mail: mailChannel({ to: operatorAlerts.mailTo }),
     ...(operatorAlerts.webhookUrl === undefined ? {} : { webhook: webhookChannel({ url: operatorAlerts.webhookUrl }) }),
   };
-}
-
-/** Resend once the owner sets a key; until then the test provider, which never sends a real mail. */
-function createMailProvider(transport: MailTransport) {
-  return transport.kind === "resend" ? resend() : fakeMailProvider({ outboxFile: transport.outboxFile, outboxUrl: transport.outboxUrl });
 }
 
 const config = defineSoftureConfig({

@@ -61,7 +61,7 @@ function embedderFor(model: FakeEmbeddingModel): Embedder {
 }
 
 async function connect(userId: string, files: Record<string, string>, picks: string[]): Promise<FakeSource> {
-  const stored = await saveGithubSource(database.db, { userId, installationId: 7, repository: REPOSITORY, now: clock.now() });
+  const stored = await saveGithubSource(database.db, { userId, installationId: 7, githubUserId: 1001, repository: REPOSITORY, now: clock.now() });
   const source = createFakeSource(files);
   sources.set(stored.id, source);
   const saved = await saveSharedFolders(database.db, { userId, paths: picks, knownFolders: FOLDERS, now: clock.now() });

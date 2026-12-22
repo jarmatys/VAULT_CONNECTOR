@@ -226,7 +226,7 @@ function main(argv: readonly string[], env: Environment): number {
     }
     if (argv[0] === "deploy" && !plan.dryRunDeploy) {
       const hyperdrive = spawnSync("npx", ["wrangler", "hyperdrive", "get", values.value.hyperdriveId], { cwd: root, encoding: "utf8", env: process.env });
-      const problem = findHyperdriveProblem(hyperdrive.stdout);
+      const problem = findHyperdriveProblem(hyperdrive.stdout ?? "");
       if (problem !== null) return fail(problem);
     }
     const result = spawnSync("npx", ["wrangler", ...plan.args], { cwd: root, stdio: "inherit", env: process.env });

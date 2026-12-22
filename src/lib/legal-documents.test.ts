@@ -16,11 +16,12 @@ describe("LEGAL_DOCUMENTS", () => {
 });
 
 describe("getLegalDocument", () => {
-  it("answers the privacy policy in force, the one that names where embeddings are computed", () => {
+  it("answers the privacy policy in force, the one that names the account a repository is connected with", () => {
     expect(getLegalDocument("privacy-policy")).toEqual({
       id: "privacy-policy",
-      version: "2026-11-18",
+      version: "2026-12-22",
       history: [
+        { version: "2026-12-22", date: "2026-12-22", summary: "Says that the id of the GitHub account that connects a repository is kept, to check that it may still read it." },
         { version: "2026-11-18", date: "2026-11-18", summary:
           "Names where the meaning data of notes and of search queries is computed: Cloudflare Workers AI. Says what is kept for a vault connected from Obsidian Sync, and that no password of it is.",
       },

@@ -73,7 +73,7 @@ export async function createVaultFixture(now: Date = new Date("2026-11-17T12:00:
     },
     async connect(userId, files, picks = []) {
       const repository = { id: sources.size + 501, fullName: `example/vault-${String(sources.size + 1)}`, defaultBranch: "main" };
-      const stored = await saveGithubSource(database.db, { userId, installationId: 7, repository, now: clock.now() });
+      const stored = await saveGithubSource(database.db, { userId, installationId: 7, githubUserId: 1001, repository, now: clock.now() });
       const source = createFakeSource(files);
       sources.set(stored.id, source);
       folders.set(userId, foldersOf(Object.keys(files)));

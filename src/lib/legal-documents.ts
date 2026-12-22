@@ -24,6 +24,7 @@ export const LEGAL_DOCUMENTS = [
     history: [
       { date: "2026-11-17", summary: legalEn.revisions.firstVersion },
       { date: "2026-11-18", summary: legalEn.revisions.privacyPolicyWorkersAi },
+      { date: "2026-12-22", summary: legalEn.revisions.privacyPolicyGithubReader },
     ],
   },
   { id: "terms", history: [{ date: "2026-11-17", summary: legalEn.revisions.firstVersion }] },

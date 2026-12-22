@@ -16,3 +16,5 @@ playwright-report/
 /measure-results/
 /onboarding-report.json
 /measurements.md
+# Database backups made as docs/self-hosting.md says: accounts and note text.
+*.dump

@@ -137,7 +137,7 @@ describe("deleting an account", () => {
   it("leaves no copy when it lands while a sync step is reading a note", async () => {
     const carolId = await fixture.createAccount("carol@example.com");
     const source = createFakeSource({ "Work/A.md": "CAROL one", "Work/B.md": "CAROL two" });
-    const stored = await saveGithubSource(ctx.db, { userId: carolId, installationId: 9, repository: { id: 77, fullName: "carol/notes", defaultBranch: "main" }, now: fixture.clock.now() });
+    const stored = await saveGithubSource(ctx.db, { userId: carolId, installationId: 9, githubUserId: 1001, repository: { id: 77, fullName: "carol/notes", defaultBranch: "main" }, now: fixture.clock.now() });
     await saveSharedFolders(ctx.db, { userId: carolId, paths: ["Work"], knownFolders: new Set(["Work"]), now: fixture.clock.now() });
     const readFile = source.readFile.bind(source);
     let isDeleted = false;
