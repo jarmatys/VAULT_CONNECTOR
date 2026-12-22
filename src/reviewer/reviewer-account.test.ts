@@ -17,6 +17,7 @@ import config from "../../softure.config.ts";
 import { listSharedFolders } from "../vault/folders/shared-folders.ts";
 import { readS3SourceSettings, type S3SourceSettings } from "../vault/settings.ts";
 import { createSourceOpener } from "../vault/sources/open-source.ts";
+import { KEY_SECRET } from "../mcp/testing/vault-fixture.ts";
 import { VAULT_SOURCE_KEYS_ENV } from "../vault/sources/s3/s3-credentials.ts";
 import { VAULT_STORAGE_DIR_ENV, VAULT_STORAGE_KEY_SECRET_ENV } from "../vault/storage/storage-settings.ts";
 import { createVaultSyncJobHandlers, VAULT_SYNC_QUEUE } from "../vault/sync/sync-jobs.ts";
@@ -66,7 +67,7 @@ beforeEach(async () => {
   // privacy keys the consents of the reviewer's address with it when it erases the account.
   vi.stubEnv(EMAIL_KEY_SECRET_ENV, "test-email-key-secret-0123456789abcdef");
   // The note store's settings: the removal derives the copies' keys with them.
-  vi.stubEnv(VAULT_STORAGE_KEY_SECRET_ENV, "test-key-secret-0123456789abcdef0123");
+  vi.stubEnv(VAULT_STORAGE_KEY_SECRET_ENV, KEY_SECRET);
   vi.stubEnv(VAULT_STORAGE_DIR_ENV, "/nonexistent/vault-copies");
   database = await createVaultTestDatabase(config.modules);
   clock = createTestClock(NOW);
