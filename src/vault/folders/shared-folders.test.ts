@@ -9,7 +9,7 @@ import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { vault } from "../module.ts";
 import { deleteSource, findSource, saveGithubSource, saveS3Source } from "../sources/store.ts";
-import { isPathShared, listSharedFolders, normalizeFolderPicks, saveSharedFolders } from "./shared-folders.ts";
+import { isPathShared, listSharedFolders, MAX_SHARED_FOLDERS, normalizeFolderPicks, saveSharedFolders } from "./shared-folders.ts";
 
 const KNOWN = new Set(["Work", "Work/Clients", "Personal", "Personal/Health", "Archive"]);
 const NOTES = { id: 501, fullName: "alice/notes", defaultBranch: "main" };
@@ -86,6 +86,17 @@ describe("the shared folders store", () => {
       expect(await save(aliceId, ["Archive", crafted])).toEqual({ ok: false, error: "vault.folder_unknown" });
     }
     expect((await listSharedFolders(database.db, aliceId)).map((folder) => folder.path)).toEqual(["Work"]);
+  });
+
+  it("refuses more folders than an account may share, counted without those a picked folder covers, and changes nothing", async () => {
+    await save(aliceId, ["Work"]);
+    const folders = Array.from({ length: MAX_SHARED_FOLDERS + 1 }, (_, item) => `Folder ${String(item)}`);
+    const known = new Set(["All", ...folders, ...folders.map((folder) => `All/${folder}`)]);
+    const pickAll = (paths: string[]) => saveSharedFolders(database.db, { userId: aliceId, paths, knownFolders: known, now: T1 });
+    expect(await pickAll(folders)).toEqual({ ok: false, error: "vault.folder_too_many" });
+    expect((await listSharedFolders(database.db, aliceId)).map((folder) => folder.path)).toEqual(["Work"]);
+    expect(await pickAll(["All", ...folders.map((folder) => `All/${folder}`)])).toEqual({ ok: true, value: ["All"] });
+    expect((await pickAll(folders.slice(1))).ok).toBe(true);
   });
 
   it("refuses picks read from a source that was replaced since, and changes nothing", async () => {

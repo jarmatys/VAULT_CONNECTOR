@@ -16,15 +16,30 @@ export type SharedFolderErrorCode =
   /** A posted path is not a folder of the vault as the source lists it now. */
   | "vault.folder_unknown"
   /** The account has no source to pick from. */
-  | "vault.folder_no_source";
+  | "vault.folder_no_source"
+  /** More folders than one account may share on their own. */
+  | "vault.folder_too_many";
+
+/**
+ * Picks an account may have. Every search compares each passage's path with each of them, on the database all accounts
+ * share; a picked folder shares everything below it, so a person's vault needs far fewer.
+ */
+export const MAX_SHARED_FOLDERS = 500;
 
 /**
  * The minimal set of a pick: duplicates and folders under another picked folder dropped, sorted. A folder under a
  * picked folder is already shared.
  */
 export function normalizeFolderPicks(paths: Iterable<string>): string[] {
-  const unique = [...new Set(paths)].sort((left, right) => left.localeCompare(right));
-  return unique.filter((path) => !unique.some((other) => other !== path && isUnderFolder(path, other)));
+  const unique = new Set(paths);
+  return [...unique].filter((path) => !hasPickedParent(path, unique)).sort((left, right) => left.localeCompare(right));
+}
+
+function hasPickedParent(path: string, picks: ReadonlySet<string>): boolean {
+  for (let slash = path.indexOf("/"); slash !== -1; slash = path.indexOf("/", slash + 1)) {
+    if (picks.has(path.slice(0, slash))) return true;
+  }
+  return false;
 }
 
 /** Whether a note path is shared by these picked folders: it is a note, inside one of them. */
@@ -64,6 +79,7 @@ export async function saveSharedFolders(
   const posted = [...input.paths];
   if (posted.some((path) => !input.knownFolders.has(path))) return err("vault.folder_unknown");
   const picks = normalizeFolderPicks(posted);
+  if (picks.length > MAX_SHARED_FOLDERS) return err("vault.folder_too_many");
   const now = input.now.toISOString();
   return db.transaction(async (tx) => {
     const source = await tx.execute<{ id: string; connected_at: string | Date }>(sql`

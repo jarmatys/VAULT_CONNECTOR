@@ -66,6 +66,9 @@ x-app-environment: &app-environment
   # The plans' limits on copied notes, storage and searches: lifted on a self-hosted instance unless PLAN_LIMITS says
   # otherwise (any other value enforces them, as the hosted version does).
   PLAN_LIMITS: ${PLAN_LIMITS:-unlimited}
+  # Payment for the plans, used only where the plans are enforced.
+  STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+  STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
   # true closes registration over the stored switch; existing accounts still sign in.
   SOFTURE_SWITCH_AUTH_REGISTRATION_CLOSED: ${SOFTURE_SWITCH_AUTH_REGISTRATION_CLOSED:-}
   # The operator: named on the legal pages (also a build argument above), alerted, and allowed into /admin.

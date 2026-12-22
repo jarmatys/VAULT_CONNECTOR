@@ -12,7 +12,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import config from "../../softure.config.ts";
 import { saveVaultDescription } from "./profile/vault-description.ts";
 import { consumeUsage, grantPlanManually } from "@softure-ai/billing/server";
+import { getSpendBreakdown } from "@softure-ai/metering/server";
 import { METERS } from "../lib/plans.ts";
+import { EMBEDDING_PROVIDER } from "../vault/limits/embedding-spend.ts";
 import { createVaultServerFactory } from "./server.ts";
 import { createFakeEmbedder, createVaultFixture, PANEL_URL, type VaultFixture } from "./testing/vault-fixture.ts";
 import { defuseMarkers, UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "./untrusted.ts";
@@ -387,6 +389,31 @@ describe("searching the shared notes", () => {
     const answer = await callTool(accessToken, "search_vault", { query: "notes" });
     expect(answer.isError).toBe(false);
     expect(answers).toEqual(["free"]);
+  });
+
+  it("records a search's tokens against its account, and asks the model nothing once the allowance is used", async () => {
+    let calls = 0;
+    const base = createFakeEmbedder();
+    Object.assign(fixture.readContext, {
+      embedder: {
+        ...base,
+        embedTexts: (request: Parameters<typeof base.embedTexts>[0]) => {
+          calls += 1;
+          return base.embedTexts(request);
+        },
+      },
+    });
+    const { accessToken } = await connectAssistant(aliceId);
+    expect((await callTool(accessToken, "search_vault", { query: "notes" })).isError).toBe(false);
+    const readSteps = async (accountId: string) =>
+      (await getSpendBreakdown(ctx, { provider: EMBEDDING_PROVIDER, period: "month", accountId, groupBy: "step" })).value.rows.map((row) => [row.key, row.spent > 0]);
+    expect(await readSteps(aliceId)).toEqual([["search", true]]);
+    expect(await readSteps(bobId)).toEqual([]);
+
+    expect((await consumeUsage(ctx, { userId: aliceId, meter: METERS.searches, amount: 999 })).ok).toBe(true);
+    expect(calls).toBe(1);
+    expect((await callTool(accessToken, "search_vault", { query: "notes" })).isError).toBe(true);
+    expect(calls).toBe(1);
   });
 
   it("says that the first copy failed instead of asking to wait for it", async () => {

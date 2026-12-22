@@ -81,9 +81,11 @@ export function createGithubSource(options: GithubSourceOptions): VaultSource {
     send: (url: string, fetch: FetchFunction) => Promise<Ok<T> | HttpJsonFailure | HttpBytesFailure>,
   ): Promise<SourceResult<T>> {
     let headers: Headers | null = null;
+    let refusal = "";
     const fetch: FetchFunction = async (input, init) => {
       const response = await baseFetch(input, init);
       headers = response.headers;
+      refusal = response.status === 403 ? await response.clone().text() : "";
       return response;
     };
     let answer = await send(`${repositoryPath}${path}`, fetch);
@@ -91,7 +93,7 @@ export function createGithubSource(options: GithubSourceOptions): VaultSource {
       repositoryPath = `${apiUrl}/repositories/${String(options.repository.id)}`;
       answer = await send(`${repositoryPath}${path}`, fetch);
     }
-    return answer.ok ? answer : toFailure(answer, headers);
+    return answer.ok ? answer : toFailure(answer, headers, refusal);
   }
 
   async function getJson<S extends z.ZodType>(path: string, schema: S): Promise<SourceResult<z.output<S>>> {
@@ -178,12 +180,14 @@ function toChange(entry: z.output<typeof compareSchema>["files"][number]): Sourc
  * core's HTTP failure as a source code: 404 not found, 401/403 disconnected. GitHub also answers 403 to a rate limit: the
  * hourly one with no requests left and the time it starts again, the short-term one with `retry-after`.
  */
-function toFailure(answer: HttpJsonFailure | HttpBytesFailure, headers: Headers | null): SourceResult<never> {
+function toFailure(answer: HttpJsonFailure | HttpBytesFailure, headers: Headers | null, refusal: string): SourceResult<never> {
   if (answer.status === 404 || answer.status === 409) return toSourceFailure("source.not_found");
   if (answer.status === 403) {
     const retryAfter = readSeconds(headers?.get("retry-after"));
     if (retryAfter !== null) return toSourceFailure("source.rate_limited", retryAfter);
     if (headers?.get("x-ratelimit-remaining") === "0") return toSourceFailure("source.rate_limited", readResetWait(headers));
+    // The short-term limit may come without either header; its message names it.
+    if (/rate limit/i.test(refusal)) return toSourceFailure("source.rate_limited", null);
   }
   if (answer.error === "core.http_rate_limited") {
     return toSourceFailure("source.rate_limited", "retryAfterSeconds" in answer ? answer.retryAfterSeconds : null);

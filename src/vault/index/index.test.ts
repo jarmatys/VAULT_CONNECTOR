@@ -8,11 +8,13 @@ import type { TestDatabase } from "@softure-ai/db/testing";
 import type { FileStorage } from "@softure-ai/files";
 import { createMemoryStorage, type MemoryStorage } from "@softure-ai/files/testing";
 import { listJobs, runDueJobs } from "@softure-ai/jobs/testing";
-import { createEmbedder, type Embedder } from "@softure-ai/llm";
+import { createEmbedder, type Embedder, type WorkersAiBinding } from "@softure-ai/llm";
 import { embedWords, fakeEmbeddingModel, type FakeEmbeddingModel } from "@softure-ai/llm/testing";
+import { getSpend } from "@softure-ai/metering/server";
 import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import config from "../../../softure.config.ts";
+import { EMBEDDING_PROVIDER } from "../limits/embedding-spend.ts";
 import { saveSharedFolders } from "../folders/shared-folders.ts";
 import { saveGithubSource } from "../sources/store.ts";
 import { createAccountNoteStorage } from "../storage/note-storage.ts";
@@ -20,7 +22,7 @@ import { createVaultSyncJobHandlers, enqueueVaultSync, VAULT_SYNC_QUEUE } from "
 import { listNotes } from "../sync/sync-store.ts";
 import { createFakeSource, toOpenedSource, type FakeSource } from "../testing/fake-source.ts";
 import { createVaultTestDatabase } from "../testing/test-database.ts";
-import { EMBEDDING_DIMENSIONS } from "./embedding-settings.ts";
+import { createIndexEmbedder, EMBEDDING_DIMENSIONS } from "./embedding-settings.ts";
 import { createVaultIndexJobHandlers, enqueueVaultIndex, VAULT_INDEX_CHECK_QUEUE, VAULT_INDEX_QUEUE } from "./index-jobs.ts";
 import { deleteNoteVersion, getIndexProgress } from "./index-store.ts";
 import type { IndexLimits } from "./index-step.ts";
@@ -268,6 +270,28 @@ describe("indexing synced notes", () => {
     expect((await index(slow)).failed).toBe(0);
     expect(Math.max(...sizes)).toBeLessThanOrEqual(64);
     expect(await getIndexProgress(database.db, { userId: aliceId, model: base.modelId })).toMatchObject({ notes: 6, indexed: 6, failure: null });
+  });
+
+  it("gets a long note through a model that needs smaller calls, and the notes after it", async () => {
+    await connect(aliceId, { "Work/A.md": `${"word ".repeat(180)}\n\n`.repeat(80), "Work/B.md": "short" }, ["Work"]);
+    await sync(aliceId);
+    const base = embedderFor(fakeEmbeddingModel({ dimensions: EMBEDDING_DIMENSIONS }));
+    const slow: Embedder = { ...base, embedTexts: (request) => (request.values.length > 10 ? Promise.resolve(err("llm.timeout")) : base.embedTexts(request)) };
+    expect((await index(slow)).failed).toBe(0);
+    expect(await getIndexProgress(database.db, { userId: aliceId, model: base.modelId })).toMatchObject({ notes: 2, indexed: 2, passages: 81, failure: null });
+  });
+
+  it("indexes with Workers AI, which reports no tokens, and records an estimate of them", async () => {
+    await connect(aliceId, { "Work/A.md": "alpha text", "Work/B.md": "beta text" }, ["Work"]);
+    await sync(aliceId);
+    const binding: WorkersAiBinding = {
+      run: (_model, input) => Promise.resolve({ data: (input as { text: string[] }).text.map((text) => embedWords(text, EMBEDDING_DIMENSIONS)) }),
+    };
+    const embedder = createIndexEmbedder({ kind: "workers-ai", binding, model: "@cf/baai/bge-m3" });
+    expect((await index(embedder)).failed).toBe(0);
+    expect(await getIndexProgress(database.db, { userId: aliceId, model: "@cf/baai/bge-m3" })).toMatchObject({ notes: 2, indexed: 2, failure: null });
+    // "A\nalpha text" and "B\nbeta text": 23 characters, about 6 tokens.
+    expect((await getSpend(jobsContext(), { provider: EMBEDDING_PROVIDER, period: "month", accountId: aliceId })).value.spent).toBe(6);
   });
 
   it("embeds a long note in calls of a bounded size", async () => {

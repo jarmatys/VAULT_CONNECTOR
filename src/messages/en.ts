@@ -368,6 +368,7 @@ export const en = {
     errors: {
       "vault.folder_unknown": "One of the folders is not in your vault any more. Nothing was saved; look at the tree again.",
       "vault.folder_no_source": "Your vault is not connected, so nothing was saved.",
+      "vault.folder_too_many": "You can share up to 500 folders. Tick the folder above them instead: it shares everything inside it. Nothing was saved.",
       "vault.folder_source_failed": "We could not read your vault's folders just now, so nothing was saved. Try again.",
     },
   },

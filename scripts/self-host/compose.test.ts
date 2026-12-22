@@ -63,6 +63,8 @@ describe("docker-compose.yml", () => {
 
   it("lifts the plans' limits by default, for the app and the worker alike", () => {
     expect(COMPOSE_TEXT).toContain("PLAN_LIMITS: ${PLAN_LIMITS:-unlimited}");
+    // An instance that enforces the plans takes payment, so its key and webhook secret reach the app.
+    for (const name of ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"]) expect(COMPOSE_TEXT).toContain(`${name}: \${${name}:-}`);
   });
 
   it("documents every value it reads in .env.example", () => {
