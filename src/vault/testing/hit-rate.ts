@@ -12,6 +12,8 @@ import { searchPassages } from "../index/search-passages.ts";
 import { getNoteTitle } from "../index/split-into-passages.ts";
 import { findSource, saveGithubSource } from "../sources/store.ts";
 import { createAccountNoteStorage } from "../storage/note-storage.ts";
+import { createAccountCipher } from "../content/account-cipher.ts";
+import { getNoteFieldName } from "../sync/sync-store.ts";
 import type { FixtureNote, FixtureQuery } from "./search-fixture.ts";
 
 export interface HitRateContext {
@@ -40,7 +42,8 @@ export async function loadAndIndexNotes(ctx: HitRateContext, userId: string, not
     await storage.putNote(note.path, bytes);
     await ctx.db.execute(sql`
       INSERT INTO vault.notes (user_id, path, version, size, title, changed_at, synced_at)
-      VALUES (${userId}, ${note.path}, ${`v-${String(note.text.length)}`}, ${bytes.length}, ${getNoteTitle(note.path)}, now(), now())`);
+      VALUES (${userId}, ${note.path}, ${`v-${String(note.text.length)}`}, ${bytes.length},
+        ${createAccountCipher(ctx.keySecret, userId).sealText(getNoteFieldName("title", note.path), getNoteTitle(note.path))}, now(), now())`);
   }
   for (;;) {
     const result = await runIndexStep(
@@ -61,7 +64,7 @@ export async function measureHitRate(
   const k = input.k ?? 5;
   const misses: { query: string; expected: string; found: string[] }[] = [];
   for (const query of input.queries) {
-    const hits = await searchPassages(ctx.db, { userId: input.userId, query: query.query, embedder: ctx.embedder, limit: 50 });
+    const hits = await searchPassages(ctx.db, { userId: input.userId, keySecret: ctx.keySecret, query: query.query, embedder: ctx.embedder, limit: 50 });
     const found = [...new Set(hits.map((hit) => hit.path))].slice(0, k);
     if (!found.includes(query.expected)) misses.push({ query: query.query, expected: query.expected, found });
   }

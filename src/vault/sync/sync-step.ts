@@ -293,6 +293,7 @@ async function handleItem(
   await input.storage.putNote(item.path, bytes.value);
   await recordCopied(ctx.db, {
     userId: input.userId,
+    keySecret: ctx.keySecret,
     runId: run.id,
     copy: { path: item.path, version: item.version, size: bytes.value.byteLength },
     toc: extractNoteToc(item.path, text),

@@ -101,7 +101,7 @@ describe("an account whose access ended", () => {
     expect(await listLapsedAccounts(ctx, { limit: 10 })).toEqual([]);
     expect(await purgeLapsedAccounts(ctx, { readKeySecret: () => SECRET, env: LIMITED })).toEqual([]);
     await sync();
-    expect((await listNotes(database.db, userId)).map((note) => note.path)).toEqual(["Work/A.md", "Work/B.md", "Work/C.md"]);
+    expect((await listNotes(database.db, userId, SECRET)).map((note) => note.path)).toEqual(["Work/A.md", "Work/B.md", "Work/C.md"]);
     expect((await countRows()).passages).toBe(3);
   });
 
@@ -127,7 +127,7 @@ describe("an account whose access ended", () => {
     await purgeLapsedAccounts(ctx, { readKeySecret: () => SECRET, env: LIMITED });
     expect((await grantPlanManually(ctx, { userId, planId: "monthly", adminId: null })).ok).toBe(true);
     await sync();
-    expect(await listNotes(database.db, userId)).toHaveLength(3);
+    expect(await listNotes(database.db, userId, SECRET)).toHaveLength(3);
     clock.advance((ERASE_DELAY_SECONDS + 1) * 1000);
     await runDueJobs(ctx, { handlers: createVaultEraseJobHandlers({ storage }), queues: [VAULT_ERASE_QUEUE], random: () => 0 });
     expect(storage.objects().size).toBe(3);
@@ -140,7 +140,7 @@ describe("an account whose access ended", () => {
     expect(await getNoteCaps(ctx, userId)).toEqual(LAPSED_CAPS);
     await purgeLapsedAccounts(ctx, { readKeySecret: () => SECRET, env: LIMITED });
     await sync();
-    expect(await listNotes(database.db, userId)).toEqual([]);
+    expect(await listNotes(database.db, userId, SECRET)).toEqual([]);
     expect(await listQueuedErasures(database.db, { limit: 10 })).toHaveLength(3);
   });
 
@@ -150,7 +150,7 @@ describe("an account whose access ended", () => {
     await purgeLapsedAccounts(ctx, { readKeySecret: () => SECRET, env: LIMITED });
     expect((await grantPlanManually(ctx, { userId, planId: "monthly", adminId: null })).ok).toBe(true);
     await sync();
-    expect((await listNotes(database.db, userId)).map((note) => note.path)).toEqual(["Work/A.md", "Work/B.md", "Work/C.md"]);
+    expect((await listNotes(database.db, userId, SECRET)).map((note) => note.path)).toEqual(["Work/A.md", "Work/B.md", "Work/C.md"]);
     expect(await findEndedAccess(ctx, userId, LIMITED)).toBeNull();
   });
 

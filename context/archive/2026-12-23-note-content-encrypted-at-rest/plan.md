@@ -26,8 +26,8 @@ A migration relaxes the length checks to fit sealed values, drops the trigram in
 
 ## Progress
 
-- [x] Phase 1: the cipher (`npx vitest run src/vault/content`: 9 passed)
-- [ ] Phase 2: copies, table of contents and passages
+- [x] Phase 1: the cipher (`npx vitest run src/vault/content`: 9 passed; 1b8606f)
+- [x] Phase 2: copies, table of contents and passages (`npx vitest run src/vault src/mcp src/reviewer`: 605 passed; typecheck and lint green; the stored-row test fails with the body written unsealed)
 
 ## Decisions (auto)
 

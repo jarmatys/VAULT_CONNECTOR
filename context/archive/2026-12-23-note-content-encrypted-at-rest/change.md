@@ -1,12 +1,13 @@
 ---
 change_id: note-content-encrypted-at-rest
 title: "Note content is encrypted at rest with the instance's own keys"
-status: plan_reviewed
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/project-thread-0o07ux
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent
@@ -31,3 +32,10 @@ by the app (`VAULT_SOURCE_KEYS`) and backups are encrypted with age.
 ## Notes
 
 - Frame skipped: the owner decided what to protect; the research records what stays readable and why.
+
+## Done
+
+- Copies in the note store, the table of contents' text and the passages' heading and body are sealed with AES-256-GCM
+  under keys derived per account from `VAULT_STORAGE_KEY_SECRET`; keyword search runs on keyed prefix tokens.
+- Migration 0012 widens the checks, drops the trigram index and starts every copy and index over.
+- The docs page "Privacy and security" says what is encrypted and what search needs as it is.

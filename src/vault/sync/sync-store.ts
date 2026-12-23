@@ -1,8 +1,10 @@
 // The sync's rows in the `vault` schema: the account's sync state on its source row (synced cursor, a pending request,
 // the step lease), the runs with their remaining items, and the table of contents (`vault.notes`). Every read and
-// write names the account or a run of the account; a step changes one item and its counters in one transaction.
+// write names the account or a run of the account; a step changes one item and its counters in one transaction. The
+// table of contents' text (title, tags, aliases, description) is sealed under the account's key (account-cipher.ts).
 import type { Queryable } from "@softure-ai/db";
 import { sql } from "drizzle-orm";
+import { createAccountCipher, type AccountCipher } from "../content/account-cipher.ts";
 import { toDate } from "../row-values.ts";
 import type { NoteToc } from "../toc/note-toc.ts";
 import type { SyncCopy, SyncPlan } from "./sync-plan.ts";
@@ -120,12 +122,25 @@ export async function hasNote(db: Queryable, input: { readonly userId: string; r
   return result.rows[0]?.has === true;
 }
 
-/** The account's table of contents, sorted by path. */
-export async function listNotes(db: Queryable, userId: string): Promise<StoredNote[]> {
+/** The account's table of contents, sorted by path, opened with the instance's key secret. */
+export async function listNotes(db: Queryable, userId: string, keySecret: string): Promise<StoredNote[]> {
   const result = await db.execute<NoteRow>(sql`
     SELECT path, version, size, title, tags, aliases, description, changed_at, synced_at
     FROM vault.notes WHERE user_id = ${userId} ORDER BY path COLLATE "C"`);
-  return result.rows.map(toNote);
+  const cipher = createAccountCipher(keySecret, userId);
+  return result.rows.map((row) => toNote(cipher, row));
+}
+
+/** Where a table-of-contents field of a note is sealed: the additional data binds the value to its column and note. */
+export function getNoteFieldName(field: "title" | "tags" | "aliases" | "description", path: string): string {
+  return `notes/${field}/${path}`;
+}
+
+/** A sealed table-of-contents value opened; a value that does not open is a broken row, not something to show. */
+export function openNoteField(cipher: AccountCipher, field: Parameters<typeof getNoteFieldName>[0], path: string, sealed: string): string {
+  const opened = cipher.openText(getNoteFieldName(field, path), sealed);
+  if (opened === null) throw new Error(`vault.notes: the ${field} of a note does not open with this key secret`);
+  return opened;
 }
 
 /** The account's open run, or null. */
@@ -194,14 +209,18 @@ export async function hasItems(db: Queryable, runId: string): Promise<boolean> {
 /** A note copied: its table of contents row written (its last change moves only with a new version), its item done. */
 export async function recordCopied(
   db: Queryable,
-  input: { readonly userId: string; readonly runId: string; readonly copy: SyncCopy; readonly toc: NoteToc; readonly now: Date },
+  input: { readonly userId: string; readonly keySecret: string; readonly runId: string; readonly copy: SyncCopy; readonly toc: NoteToc; readonly now: Date },
 ): Promise<void> {
   const now = input.now.toISOString();
+  const cipher = createAccountCipher(input.keySecret, input.userId);
+  const path = input.copy.path;
+  const seal = (field: Parameters<typeof getNoteFieldName>[0], text: string) => cipher.sealText(getNoteFieldName(field, path), text);
   await db.transaction(async (tx) => {
     await tx.execute(sql`
       INSERT INTO vault.notes (user_id, path, version, size, title, tags, aliases, description, changed_at, synced_at)
-      VALUES (${input.userId}, ${input.copy.path}, ${input.copy.version}, ${input.copy.size}, ${input.toc.title},
-        ${toTextArray(input.toc.tags)}, ${toTextArray(input.toc.aliases)}, ${input.toc.description}, ${now}, ${now})
+      VALUES (${input.userId}, ${input.copy.path}, ${input.copy.version}, ${input.copy.size}, ${seal("title", input.toc.title)},
+        ${toTextArray(input.toc.tags.map((tag) => seal("tags", tag)))}, ${toTextArray(input.toc.aliases.map((alias) => seal("aliases", alias)))},
+        ${input.toc.description === null ? null : seal("description", input.toc.description)}, ${now}, ${now})
       ON CONFLICT (user_id, path) DO UPDATE SET version = EXCLUDED.version, size = EXCLUDED.size, title = EXCLUDED.title,
         tags = EXCLUDED.tags, aliases = EXCLUDED.aliases, description = EXCLUDED.description, synced_at = EXCLUDED.synced_at,
         changed_at = CASE WHEN vault.notes.version = EXCLUDED.version THEN vault.notes.changed_at ELSE EXCLUDED.changed_at END`);
@@ -351,15 +370,15 @@ interface NoteRow extends Record<string, unknown> {
   readonly synced_at: string | Date;
 }
 
-function toNote(row: NoteRow): StoredNote {
+function toNote(cipher: AccountCipher, row: NoteRow): StoredNote {
   return {
     path: row.path,
     version: row.version,
     size: Number(row.size),
-    title: row.title,
-    tags: toArray(row.tags),
-    aliases: toArray(row.aliases),
-    description: row.description,
+    title: openNoteField(cipher, "title", row.path, row.title),
+    tags: toArray(row.tags).map((tag) => openNoteField(cipher, "tags", row.path, tag)),
+    aliases: toArray(row.aliases).map((alias) => openNoteField(cipher, "aliases", row.path, alias)),
+    description: row.description === null ? null : openNoteField(cipher, "description", row.path, row.description),
     changedAt: toDate(row.changed_at),
     syncedAt: toDate(row.synced_at),
   };
