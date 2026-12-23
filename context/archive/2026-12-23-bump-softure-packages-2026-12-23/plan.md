@@ -37,7 +37,7 @@
 
 ## Progress
 
-- [x] Phase 1: bump. Locally: typecheck 0, lint 0, unit suite 861/861 after the backup pin moved. Red/green: the
+- [x] Phase 1: bump — cca2650. Locally: typecheck 0, lint 0, unit suite 861/861 after the backup pin moved. Red/green: the
   release-workflows guard failed on `backup-cli-version: 0.1.3` against backup 0.1.5 in the lockfile, passed after
   the pin moved. `doctor --audit`: no high or critical advisory.
 
