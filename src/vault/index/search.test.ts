@@ -55,10 +55,10 @@ describe("search quality on the mixed-language fixture", () => {
     expect(fuseRankings([[row("a"), row("b")], [row("b"), row("c")]]).map((hit) => hit.path)).toEqual(["b", "a", "c"]);
   });
 
-  it("finds a typo through the trigram fallback", async () => {
+  it("finds a word misspelt after its fifth letter by the prefix it starts with", async () => {
     const ctx = { db: database.db, storage, keySecret: SECRET, embedder: null };
     await loadAndIndexNotes(ctx, aliceId, SEARCH_FIXTURE_NOTES);
-    const hits = await searchPassages(database.db, { userId: aliceId, query: "sourdugh", embedder: null });
+    const hits = await searchPassages(database.db, { userId: aliceId, keySecret: SECRET, query: "sourdugh", embedder: null });
     expect(hits[0]?.path).toBe("Personal/Recipes/Bread.md");
   });
 
@@ -67,12 +67,12 @@ describe("search quality on the mixed-language fixture", () => {
     await loadAndIndexNotes(ctx, bobId, SEARCH_FIXTURE_NOTES);
     await loadAndIndexNotes(ctx, aliceId, [{ path: "Work/Only.md", text: "alice private text" }]);
 
-    expect(await searchPassages(database.db, { userId: aliceId, query: "Northwind retainer", embedder: null })).toEqual([]);
-    expect((await searchPassages(database.db, { userId: aliceId, query: "alice private", embedder: null })).map((hit) => hit.path)).toEqual(["Work/Only.md"]);
+    expect(await searchPassages(database.db, { userId: aliceId, keySecret: SECRET, query: "Northwind retainer", embedder: null })).toEqual([]);
+    expect((await searchPassages(database.db, { userId: aliceId, keySecret: SECRET, query: "alice private", embedder: null })).map((hit) => hit.path)).toEqual(["Work/Only.md"]);
   });
 
   it("answers nothing for a query without words and no model", async () => {
-    expect(await searchPassages(database.db, { userId: aliceId, query: " ?! ", embedder: null })).toEqual([]);
+    expect(await searchPassages(database.db, { userId: aliceId, keySecret: SECRET, query: " ?! ", embedder: null })).toEqual([]);
   });
 });
 
@@ -88,7 +88,7 @@ describe("folders and modes", () => {
     ]);
 
     const paths = async (folders?: readonly string[]) =>
-      (await searchPassages(database.db, { userId: aliceId, query: "harbour plan", embedder: null, ...(folders === undefined ? {} : { folders }) })).map((hit) => hit.path).sort();
+      (await searchPassages(database.db, { userId: aliceId, keySecret: SECRET, query: "harbour plan", embedder: null, ...(folders === undefined ? {} : { folders }) })).map((hit) => hit.path).sort();
 
     expect(await paths()).toEqual(["Personal/Plan.md", "Work/Plan.md", "Work2/Plan.md"]);
     expect(await paths(["Work"])).toEqual(["Work/Plan.md"]);
@@ -101,7 +101,7 @@ describe("folders and modes", () => {
     const crowd = Array.from({ length: 60 }, (_, index) => ({ path: `Archive/Old ${String(index)}.md`, text: "budget review budget review" }));
     await loadAndIndexNotes(ctx, aliceId, [...crowd, { path: "Work/Budget.md", text: "budget review for next year" }]);
 
-    const hits = await searchPassages(database.db, { userId: aliceId, query: "budget review", embedder: null, folders: ["Work"], limit: 5 });
+    const hits = await searchPassages(database.db, { userId: aliceId, keySecret: SECRET, query: "budget review", embedder: null, folders: ["Work"], limit: 5 });
 
     expect(hits.map((hit) => hit.path)).toEqual(["Work/Budget.md"]);
   });
@@ -113,12 +113,12 @@ describe("folders and modes", () => {
     const ctx = { db: database.db, storage, keySecret: SECRET, embedder: base };
     await loadAndIndexNotes(ctx, aliceId, SEARCH_FIXTURE_NOTES);
 
-    const keyword = await rankPassages(database.db, { userId: aliceId, query: "sourdough", embedder: counting, mode: "keyword" });
+    const keyword = await rankPassages(database.db, { userId: aliceId, keySecret: SECRET, query: "sourdough", embedder: counting, mode: "keyword" });
     expect(calls).toBe(0);
     expect(keyword.usedMeaning).toBe(false);
     expect(keyword.hits[0]?.path).toBe("Personal/Recipes/Bread.md");
 
-    const meaning = await rankPassages(database.db, { userId: aliceId, query: "sourdough", embedder: counting, mode: "meaning", limit: 50 });
+    const meaning = await rankPassages(database.db, { userId: aliceId, keySecret: SECRET, query: "sourdough", embedder: counting, mode: "meaning", limit: 50 });
     expect(calls).toBe(1);
     expect(meaning.usedMeaning).toBe(true);
     // Every passage with a vector is ranked by distance, so the list is the whole index, not only the word hits.
@@ -126,7 +126,7 @@ describe("folders and modes", () => {
     expect(indexed.rows).toEqual([{ passages: 33 }]);
     expect(meaning.hits.length).toBe(33);
 
-    const hybrid = await rankPassages(database.db, { userId: aliceId, query: "sourdough", embedder: counting, mode: "hybrid" });
+    const hybrid = await rankPassages(database.db, { userId: aliceId, keySecret: SECRET, query: "sourdough", embedder: counting, mode: "hybrid" });
     expect(calls).toBe(2);
     expect(hybrid.usedMeaning).toBe(true);
     expect(hybrid.hits[0]?.path).toBe("Personal/Recipes/Bread.md");
@@ -136,7 +136,7 @@ describe("folders and modes", () => {
     const ctx = { db: database.db, storage, keySecret: SECRET, embedder: null };
     await loadAndIndexNotes(ctx, aliceId, SEARCH_FIXTURE_NOTES);
 
-    const result = await rankPassages(database.db, { userId: aliceId, query: "sourdough", embedder: null, mode: "meaning" });
+    const result = await rankPassages(database.db, { userId: aliceId, keySecret: SECRET, query: "sourdough", embedder: null, mode: "meaning" });
 
     expect(result.usedMeaning).toBe(false);
     expect(result.hits[0]?.path).toBe("Personal/Recipes/Bread.md");

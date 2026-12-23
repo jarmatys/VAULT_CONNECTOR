@@ -32,7 +32,10 @@ export interface IndexLimits {
 
 const DEFAULT_INDEX_LIMITS: IndexLimits = { maxNotes: 20, maxMs: 20_000, maxPassages: 64, retryAfterSeconds: 300, leaseMs: 600_000 };
 
-/** The `search_text` column's limit; folding can lengthen a text (one ligature may become a whole phrase). */
+/**
+ * The folded text a passage's tokens are made of is cut here; folding can lengthen a text (one ligature may become a
+ * whole phrase). At most four tokens of eleven characters per word keep `search_text` within its limit.
+ */
 const MAX_SEARCH_TEXT_LENGTH = 8_000;
 
 /** The model id stored with a keyword-only index. */
@@ -76,7 +79,7 @@ export async function runIndexStep(ctx: IndexContext, input: { readonly userId: 
   }
   if (result.kind !== "indexed") return result;
   // Looked up after the release: a note that became pending during the step may have sent its own step away as busy.
-  const continued = (await listPendingNotes(ctx.db, { userId: input.userId, model: getModelId(ctx), limit: 1 })).length > 0;
+  const continued = (await listPendingNotes(ctx.db, { userId: input.userId, keySecret: ctx.keySecret, model: getModelId(ctx), limit: 1 })).length > 0;
   if (continued) await ctx.continueIndex(input.userId);
   return { ...result, continued };
 }
@@ -87,7 +90,7 @@ function getModelId(ctx: IndexContext): string {
 
 async function indexPendingNotes(ctx: IndexContext, input: { readonly userId: string }, limits: IndexLimits): Promise<IndexStepResult> {
   const model = getModelId(ctx);
-  const pending = await listPendingNotes(ctx.db, { userId: input.userId, model, limit: limits.maxNotes });
+  const pending = await listPendingNotes(ctx.db, { userId: input.userId, keySecret: ctx.keySecret, model, limit: limits.maxNotes });
   if (pending.length === 0) {
     await clearIndexFailure(ctx.db, input.userId);
     return { kind: "idle" };
@@ -119,7 +122,7 @@ async function indexPendingNotes(ctx: IndexContext, input: { readonly userId: st
       embedding: vectors?.[offset + index] ?? null,
     }));
     offset += entry.passages.length;
-    await replaceNotePassages(ctx.db, { userId: input.userId, path: entry.note.path, version: entry.note.version, model, passages, now: ctx.clock.now() });
+    await replaceNotePassages(ctx.db, { userId: input.userId, keySecret: ctx.keySecret, path: entry.note.path, version: entry.note.version, model, passages, now: ctx.clock.now() });
   }
   await clearIndexFailure(ctx.db, input.userId);
   return { kind: "indexed", notes: read.length, continued: false };

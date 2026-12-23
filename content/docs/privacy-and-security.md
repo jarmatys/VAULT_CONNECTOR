@@ -18,6 +18,10 @@ folders you picked, never writes, and never reaches another account's notes.** T
 - **The copy:** the notes of the folders you picked, in a separate area per account whose name is derived from a
   secret and your account id, and the search index built from them. Notes outside the picked folders are never
   copied; unpicking a folder removes its notes from the copy at the next sync.
+- **Encryption of the copy:** each note, its title, tags and description, and the text of the search index are
+  encrypted by VaultConnector with a key of your account, on top of the storage provider's own encryption. Keyword
+  search runs on keyed fingerprints of word beginnings, not on the words. Not encrypted, because search needs them as
+  they are: the folder and file names of your notes, and the numeric vectors that search by meaning compares.
 - **Connections:** the assistants you approved and their tokens, which you can list and revoke on **Connect Claude**.
 
 The hosted version runs on Cloudflare with storage in the EU and a Postgres database in the EU.

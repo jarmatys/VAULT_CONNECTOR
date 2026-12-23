@@ -1,5 +1,5 @@
 // The test database of the vault tests: the given modules migrated on PGlite with the extensions the search index
-// needs (pgvector for embeddings, pg_trgm for the typo-tolerant keyword fallback), loaded into the template and every copy.
+// needs (pgvector for embeddings, pg_trgm, which migration 0005 creates), loaded into the template and every copy.
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { vector } from "@electric-sql/pglite-pgvector";
 import type { AnySoftureModule } from "@softure-ai/core";

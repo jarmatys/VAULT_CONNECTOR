@@ -1,5 +1,6 @@
 // Storage keys and settings: a key names neither the account nor the note, accounts never share a prefix, and the sync
 // is unconfigured until a store and a long enough secret are set.
+import { Readable } from "node:stream";
 import { createMemoryStorage } from "@softure-ai/files/testing";
 import { describe, expect, it } from "vitest";
 import { createAccountNoteStorage, deriveAccountPrefix, getNoteKey } from "./note-storage.ts";
@@ -10,6 +11,14 @@ const ALICE = "6f1c2a52-8a0e-4b8e-9b9e-0d5a3c1f2e01";
 const BOB = "0b7d9e14-3c55-4f21-a1a2-77e0c4d9b302";
 
 describe("note storage keys", () => {
+  it("read a copy that does not open, such as one written in plain text, as missing", async () => {
+    const storage = createMemoryStorage();
+    const alice = createAccountNoteStorage(storage, SECRET, ALICE);
+    const plain = new TextEncoder().encode("plain");
+    await storage.put(Readable.from([plain]), getNoteKey(alice.prefix, "Work/a.md"));
+    expect(await alice.readNote("Work/a.md")).toBeNull();
+  });
+
   it("derive a 32 hex prefix per account that holds no part of the account id", () => {
     const prefix = deriveAccountPrefix(SECRET, ALICE);
     expect(prefix).toMatch(/^[0-9a-f]{32}$/);
@@ -34,6 +43,8 @@ describe("note storage keys", () => {
     await alice.putNote("Work/a.md", new TextEncoder().encode("alice"));
     expect(new TextDecoder().decode((await alice.readNote("Work/a.md")) ?? new Uint8Array())).toBe("alice");
     expect(await bob.readNote("Work/a.md")).toBeNull();
+    const stored = [...storage.objects().values()][0];
+    expect(stored === undefined ? "" : Buffer.from(stored).toString("latin1")).not.toContain("alice");
     await alice.deleteNote("Work/a.md");
     expect(storage.objects().size).toBe(0);
   });

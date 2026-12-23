@@ -24,7 +24,8 @@ import { createFakeSource, toOpenedSource, type FakeSource } from "../testing/fa
 import { createVaultTestDatabase } from "../testing/test-database.ts";
 import { createIndexEmbedder, EMBEDDING_DIMENSIONS } from "./embedding-settings.ts";
 import { createVaultIndexJobHandlers, enqueueVaultIndex, VAULT_INDEX_CHECK_QUEUE, VAULT_INDEX_QUEUE } from "./index-jobs.ts";
-import { deleteNoteVersion, getIndexProgress } from "./index-store.ts";
+import { createAccountCipher } from "../content/account-cipher.ts";
+import { deleteNoteVersion, getIndexProgress, getPassageFieldName } from "./index-store.ts";
 import type { IndexLimits } from "./index-step.ts";
 
 const SECRET = "test-key-secret-0123456789abcdef0123";
@@ -80,11 +81,22 @@ async function index(embedder: Embedder | null, limits: Partial<IndexLimits> = {
   return runDueJobs(jobsContext(), { handlers, queues: [VAULT_INDEX_QUEUE], random: () => 0 });
 }
 
+/** The passages as stored: heading and body opened with the account's key, the search text as its tokens. */
 async function readPassages(userId: string) {
   const result = await database.db.execute<{ path: string; ordinal: number; heading: string; body: string; search_text: string; has_vector: boolean }>(sql`
     SELECT path, ordinal, heading, body, search_text, embedding IS NOT NULL AS has_vector
     FROM vault.passages WHERE user_id = ${userId} ORDER BY path, ordinal`);
-  return result.rows;
+  const cipher = createAccountCipher(SECRET, userId);
+  return result.rows.map((row) => ({
+    ...row,
+    heading: cipher.openText(getPassageFieldName("heading", row.path, row.ordinal), row.heading),
+    body: cipher.openText(getPassageFieldName("body", row.path, row.ordinal), row.body),
+  }));
+}
+
+/** The search text tokens a folded text is stored as, for the account. */
+function tokensOf(userId: string, folded: string): string {
+  return createAccountCipher(SECRET, userId).toSearchTokens(folded).join(" ");
 }
 
 async function readVector(userId: string, path: string, ordinal: number): Promise<number[]> {
@@ -114,9 +126,16 @@ describe("indexing synced notes", () => {
     await index(embedderFor(model));
 
     expect(await readPassages(aliceId)).toEqual([
-      { path: "Work/Acme.md", ordinal: 0, heading: "Meetings", body: "Weekly call with the client.", search_text: "meetings weekly call with the client", has_vector: true },
-      { path: "Work/Acme.md", ordinal: 1, heading: "Budget", body: "Plan for next year.", search_text: "meetings budget plan for next year", has_vector: true },
+      { path: "Work/Acme.md", ordinal: 0, heading: "Meetings", body: "Weekly call with the client.", search_text: tokensOf(aliceId, "meetings weekly call with the client"), has_vector: true },
+      { path: "Work/Acme.md", ordinal: 1, heading: "Budget", body: "Plan for next year.", search_text: tokensOf(aliceId, "meetings budget plan for next year"), has_vector: true },
     ]);
+    // Stored, neither the passages nor the table of contents hold the note's words.
+    const raw = await database.db.execute<{ row: string }>(sql`
+      SELECT p::text AS row FROM vault.passages p WHERE user_id = ${aliceId}
+      UNION ALL SELECT concat_ws(' ', n.title, n.tags::text, n.aliases::text, n.description) FROM vault.notes n WHERE user_id = ${aliceId}`);
+    for (const word of ["Meetings", "Weekly", "client", "Budget", "Acme"]) {
+      expect(raw.rows.map((row) => row.row.replace(/Work\/Acme\.md/g, "")).join("\n")).not.toContain(word.toLowerCase());
+    }
     const stored = await readVector(aliceId, "Work/Acme.md", 0);
     const expected = embedWords("Meetings\nWeekly call with the client.", EMBEDDING_DIMENSIONS);
     // pgvector keeps 32-bit floats.
@@ -150,7 +169,7 @@ describe("indexing synced notes", () => {
     await index(null);
 
     expect((await readPassages(aliceId)).map((row) => [row.path, row.body])).toEqual([["Work/B.md", "beta text"]]);
-    expect((await listNotes(database.db, aliceId)).map((note) => note.path)).toEqual(["Work/B.md"]);
+    expect((await listNotes(database.db, aliceId, SECRET)).map((note) => note.path)).toEqual(["Work/B.md"]);
     const state = await database.db.execute<{ requested: boolean; synced_cursor: string | null }>(sql`
       SELECT sync_requested_at IS NOT NULL AS requested, synced_cursor FROM vault.sources WHERE user_id = ${aliceId}`);
     expect(state.rows).toEqual([{ requested: true, synced_cursor: null }]);
@@ -189,15 +208,15 @@ describe("indexing synced notes", () => {
   it("forgets a note row only while it holds the version the step read, and says whether one went", async () => {
     await connect(aliceId, { "Work/A.md": "alpha text" }, ["Work"]);
     await sync(aliceId);
-    const [note] = await listNotes(database.db, aliceId);
+    const [note] = await listNotes(database.db, aliceId, SECRET);
     expect(note?.path).toBe("Work/A.md");
     const version = note?.version ?? "";
 
     expect(await deleteNoteVersion(database.db, { userId: aliceId, path: "Work/A.md", version: "an older version" })).toBe(false);
-    expect((await listNotes(database.db, aliceId)).map((row) => row.path)).toEqual(["Work/A.md"]);
+    expect((await listNotes(database.db, aliceId, SECRET)).map((row) => row.path)).toEqual(["Work/A.md"]);
     expect(await deleteNoteVersion(database.db, { userId: aliceId, path: "Work/A.md", version })).toBe(true);
     expect(await deleteNoteVersion(database.db, { userId: aliceId, path: "Work/A.md", version })).toBe(false);
-    expect(await listNotes(database.db, aliceId)).toEqual([]);
+    expect(await listNotes(database.db, aliceId, SECRET)).toEqual([]);
   });
 
   it("re-embeds every note when the model changes, through the five-minute check", async () => {
@@ -218,7 +237,7 @@ describe("indexing synced notes", () => {
     await connect(aliceId, { "Work/A.md": "Treffen mit dem Kunden" }, ["Work"]);
     await sync(aliceId);
     await index(null);
-    expect(await readPassages(aliceId)).toMatchObject([{ search_text: "a treffen mit dem kunden", has_vector: false }]);
+    expect(await readPassages(aliceId)).toMatchObject([{ search_text: tokensOf(aliceId, "a treffen mit dem kunden"), has_vector: false }]);
     expect(await getIndexProgress(database.db, { userId: aliceId, model: "" })).toMatchObject({ notes: 1, indexed: 1 });
 
     const handlers = createVaultIndexJobHandlers({ storage: { storage, keySecret: SECRET }, embedder: embedderFor(fakeEmbeddingModel({ dimensions: EMBEDDING_DIMENSIONS })) });

@@ -10,10 +10,11 @@ export interface SharedNotes {
   readonly notes: readonly StoredNote[];
 }
 
-export async function loadSharedNotes(db: Queryable, userId: string): Promise<SharedNotes> {
+/** `keySecret` null: the instance has no note store, so nothing was ever copied and no note is listed. */
+export async function loadSharedNotes(db: Queryable, userId: string, keySecret: string | null): Promise<SharedNotes> {
   const folders = (await listSharedFolders(db, userId)).map((folder) => folder.path);
-  if (folders.length === 0) return { folders, notes: [] };
-  const notes = (await listNotes(db, userId)).filter((note) => isPathShared(note.path, folders));
+  if (folders.length === 0 || keySecret === null) return { folders, notes: [] };
+  const notes = (await listNotes(db, userId, keySecret)).filter((note) => isPathShared(note.path, folders));
   return { folders, notes };
 }
 

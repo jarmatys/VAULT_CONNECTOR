@@ -246,7 +246,7 @@ describe("syncing a remote sync vault", () => {
     await pick(aliceId, ["Work"]);
     const handlerSet = handlers();
     await sync("schedule", handlerSet);
-    expect((await listNotes(database.db, aliceId)).map((note) => note.path)).toEqual(["Work/Secret.md"]);
+    expect((await listNotes(database.db, aliceId, SECRET)).map((note) => note.path)).toEqual(["Work/Secret.md"]);
 
     const pullsBefore = fake.socketLog.filter((line) => line.startsWith("pull")).length;
     await sync("schedule", handlerSet);
@@ -256,7 +256,7 @@ describe("syncing a remote sync vault", () => {
     await fake.write(E2EE.id, "Work/Next.md", "# Next");
     await fake.remove(E2EE.id, "Work/Secret.md");
     await sync("schedule", handlerSet);
-    expect((await listNotes(database.db, aliceId)).map((note) => note.path)).toEqual(["Work/Next.md"]);
+    expect((await listNotes(database.db, aliceId, SECRET)).map((note) => note.path)).toEqual(["Work/Next.md"]);
 
     // The account signed this session out at the service (or changed its password there).
     await fake.signOut(token);
