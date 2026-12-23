@@ -17,7 +17,11 @@
     "lookup": "npx --yes --package=@softure-ai/deploy@0.7.25 softure-deploy integration lookup",
     "coveredByRelease": false
   },
-  "migrations": null,
+  "migrations": {
+    "dir": "src/vault/migrations",
+    "pattern": "^[0-9]{4}_.*\\.sql$",
+    "regenerate": null
+  },
   "worktree": {
     "setup": [
       "npm ci --no-audit --no-fund"
