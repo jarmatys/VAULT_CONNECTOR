@@ -11,7 +11,7 @@
 #
 # The schedule waits for production: until the owner sets the repository variable PRODUCTION_LIVE to `true` (after
 # the first deploy), the nightly run is skipped instead of failing on a database that does not exist yet. "Run
-# workflow" always runs. SOFTURE/AI's action is pinned to the commit of the release tag deploy@0.7.10.
+# workflow" always runs. SOFTURE/AI's action is pinned to the commit of the release tag deploy@0.7.25.
 
 name: backup
 
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-      - uses: SOFTURE/AI/.github/actions/backup-cloudflare@ed3227cd311b8a14d0cc5af04280bb7bd893983c
+      - uses: SOFTURE/AI/.github/actions/backup-cloudflare@ceec3b9274474c1c1daac072e5f232ad5f9fe82c
         env:
           BACKUP_S3_ENDPOINT: ${{ vars.BACKUP_S3_ENDPOINT }}
           BACKUP_S3_REGION: ${{ vars.BACKUP_S3_REGION }}
@@ -55,4 +55,4 @@ jobs:
           database-url: ${{ secrets.MIGRATE_DATABASE_URL }}
           # pg_dump must be at least as new as the server: Neon's Postgres major version.
           postgres-major: "17"
-          backup-cli-version: 0.1.3
+          backup-cli-version: 0.1.5
