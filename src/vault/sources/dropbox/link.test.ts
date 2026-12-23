@@ -211,7 +211,7 @@ describe("syncing a Dropbox folder", () => {
     await pick(aliceId, ["Work"]);
     const handlerSet = handlers();
     await sync("webhook", handlerSet);
-    expect((await listNotes(database.db, aliceId)).map((note) => note.path)).toEqual(["Work/Plan.md"]);
+    expect((await listNotes(database.db, aliceId, SECRET)).map((note) => note.path)).toEqual(["Work/Plan.md"]);
 
     const listsBefore = dropbox.calls.list;
     const downloadsBefore = dropbox.calls.download;
@@ -222,7 +222,7 @@ describe("syncing a Dropbox folder", () => {
     dropbox.put("/Obsidian/Vault/Work/Next.md", "# Next");
     dropbox.remove("/Obsidian/Vault/Work/Plan.md");
     await sync("schedule", handlerSet);
-    expect((await listNotes(database.db, aliceId)).map((note) => note.path)).toEqual(["Work/Next.md"]);
+    expect((await listNotes(database.db, aliceId, SECRET)).map((note) => note.path)).toEqual(["Work/Next.md"]);
 
     dropbox.revokeAll();
     dropbox.put("/Obsidian/Vault/Work/Later.md", "# Later");

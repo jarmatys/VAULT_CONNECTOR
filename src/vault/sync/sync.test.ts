@@ -101,7 +101,7 @@ describe("the first sync", () => {
     await connect(aliceId, VAULT, ["Work"]);
     const report = await sync(aliceId);
     expect(report.failed).toBe(0);
-    const notes = await listNotes(database.db, aliceId);
+    const notes = await listNotes(database.db, aliceId, SECRET);
     expect(paths(notes)).toEqual(["Work/Clients/Acme.md", "Work/Plan.md"]);
     expect(notes.map(({ title, tags }) => ({ title, tags }))).toEqual([
       { title: "Acme", tags: [] },
@@ -118,7 +118,7 @@ describe("the first sync", () => {
   it("copies nothing before a pick", async () => {
     await connect(aliceId, VAULT, []);
     await sync(aliceId);
-    expect(await listNotes(database.db, aliceId)).toEqual([]);
+    expect(await listNotes(database.db, aliceId, SECRET)).toEqual([]);
     expect(storage.objects().size).toBe(0);
     expect(await findLatestRun(database.db, aliceId)).toBeNull();
   });
@@ -127,7 +127,7 @@ describe("the first sync", () => {
     const source = await connect(aliceId, { "Work/Plan.md": "# Plan" }, ["Work"]);
     source.writeSized("Work/Huge.md", MAX_NOTE_BYTES + 1);
     await sync(aliceId);
-    expect(paths(await listNotes(database.db, aliceId))).toEqual(["Work/Plan.md"]);
+    expect(paths(await listNotes(database.db, aliceId, SECRET))).toEqual(["Work/Plan.md"]);
     expect(await findLatestRun(database.db, aliceId)).toMatchObject({ status: "succeeded", skippedTooLarge: 1 });
   });
 
@@ -135,7 +135,7 @@ describe("the first sync", () => {
     const files = { "Work/Plan.md": "# Plan", [`Work/${"long/".repeat(210)}Deep.md`]: "deep", "Work//Empty.md": "empty", "Work/Nul\u0000.md": "nul" };
     await connect(aliceId, files, ["Work"]);
     await sync(aliceId);
-    expect(paths(await listNotes(database.db, aliceId))).toEqual(["Work/Plan.md"]);
+    expect(paths(await listNotes(database.db, aliceId, SECRET))).toEqual(["Work/Plan.md"]);
     expect(await findLatestRun(database.db, aliceId)).toMatchObject({ status: "succeeded", copied: 1, skippedNotNote: 3 });
   });
 
@@ -219,7 +219,7 @@ describe("picks saved while a sync is running", () => {
     const source = await connect(aliceId, VAULT, before);
     pickDuringListing(source, after);
     await sync(aliceId);
-    expect(paths(await listNotes(database.db, aliceId))).toEqual(expected);
+    expect(paths(await listNotes(database.db, aliceId, SECRET))).toEqual(expected);
     expect(storage.objects().size).toBe(expected.length);
   });
 
@@ -236,7 +236,7 @@ describe("picks saved while a sync is running", () => {
       return getCursor();
     };
     await sync(aliceId);
-    expect(paths(await listNotes(database.db, aliceId))).toEqual(["Personal/Diary.md"]);
+    expect(paths(await listNotes(database.db, aliceId, SECRET))).toEqual(["Personal/Diary.md"]);
   });
 
   it("follows a push that arrives after the running step listed the vault", async () => {
@@ -253,7 +253,7 @@ describe("picks saved while a sync is running", () => {
       return listing;
     };
     await sync(aliceId);
-    expect(paths(await listNotes(database.db, aliceId))).toEqual(["Work/A.md", "Work/B.md"]);
+    expect(paths(await listNotes(database.db, aliceId, SECRET))).toEqual(["Work/A.md", "Work/B.md"]);
   });
 
   it("asks for its next step only once it has let the account go", async () => {
@@ -312,7 +312,7 @@ describe("picks saved while a sync is running", () => {
     await pick(aliceId, []);
     for (let step = 0; step < 6; step += 1) await runSyncStep(context, { userId: aliceId, trigger: "picks" });
     expect(source.calls.readFile).toBe(1);
-    expect(await listNotes(database.db, aliceId)).toEqual([]);
+    expect(await listNotes(database.db, aliceId, SECRET)).toEqual([]);
     expect(storage.objects().size).toBe(0);
   });
 });
@@ -321,7 +321,7 @@ describe("a later sync", () => {
   it("follows an added, changed, removed and renamed note and copies only what changed", async () => {
     const source = await connect(aliceId, VAULT, ["Work"]);
     await sync(aliceId);
-    const before = new Map((await listNotes(database.db, aliceId)).map((note) => [note.path, note]));
+    const before = new Map((await listNotes(database.db, aliceId, SECRET)).map((note) => [note.path, note]));
     clock.advance(60_000);
     source.write("Work/New.md", "# New");
     source.write("Work/Plan.md", "---\ntitle: Plan v2\n---\n");
@@ -329,7 +329,7 @@ describe("a later sync", () => {
     source.remove("Work/diagram.png");
     const readsBefore = source.calls.readFile;
     await sync(aliceId);
-    const notes = await listNotes(database.db, aliceId);
+    const notes = await listNotes(database.db, aliceId, SECRET);
     expect(paths(notes)).toEqual(["Work/Clients/Acme Corp.md", "Work/New.md", "Work/Plan.md"]);
     expect(notes.find((note) => note.path === "Work/Plan.md")?.title).toBe("Plan v2");
     expect(notes.find((note) => note.path === "Work/Plan.md")?.changedAt).toEqual(clock.now());
@@ -354,7 +354,7 @@ describe("a later sync", () => {
     await sync(aliceId);
     await pick(aliceId, ["Personal"]);
     await sync(aliceId);
-    expect(paths(await listNotes(database.db, aliceId))).toEqual(["Personal/Diary.md"]);
+    expect(paths(await listNotes(database.db, aliceId, SECRET))).toEqual(["Personal/Diary.md"]);
     expect(storage.objects().size).toBe(1);
   });
 
@@ -363,14 +363,14 @@ describe("a later sync", () => {
     await sync(aliceId);
     await pick(aliceId, []);
     await sync(aliceId);
-    expect(await listNotes(database.db, aliceId)).toEqual([]);
+    expect(await listNotes(database.db, aliceId, SECRET)).toEqual([]);
 
     await pick(aliceId, ["Work"]);
     await sync(aliceId);
     expect(storage.objects().size).toBe(2);
     await deleteSource(database.db, aliceId);
     await sync(aliceId);
-    expect(await listNotes(database.db, aliceId)).toEqual([]);
+    expect(await listNotes(database.db, aliceId, SECRET)).toEqual([]);
     expect(storage.objects().size).toBe(0);
   });
 
@@ -381,7 +381,7 @@ describe("a later sync", () => {
     await sync(bobId);
     await pick(aliceId, []);
     await sync(aliceId);
-    expect(paths(await listNotes(database.db, bobId))).toEqual(["Work/Bob.md"]);
+    expect(paths(await listNotes(database.db, bobId, SECRET))).toEqual(["Work/Bob.md"]);
     expect(await readCopy(bobId, "Work/Bob.md")).toBe("# Bob");
     expect(storage.objects().size).toBe(1);
   });
@@ -394,7 +394,7 @@ describe("the background budget", () => {
     const source = await connect(aliceId, files, ["Work"]);
     const report = await sync(aliceId);
     expect(report).toMatchObject({ succeeded: 100, failed: 0, retried: 0 });
-    expect((await listNotes(database.db, aliceId)).length).toBe(5000);
+    expect((await listNotes(database.db, aliceId, SECRET)).length).toBe(5000);
     expect(source.calls.readFile).toBe(5000);
     expect(await findLatestRun(database.db, aliceId)).toMatchObject({ status: "succeeded", steps: 100, copied: 5000 });
   }, 120_000);
@@ -516,7 +516,7 @@ describe("the five-minute check", () => {
     for (let minute = 1; minute <= 10 && seenAfterMs === null; minute += 1) {
       clock.advance(60_000);
       await runDueJobs(jobsContext(), { handlers: handlers(), random: () => 0 });
-      if (paths(await listNotes(database.db, aliceId)).includes("Work/Pushed.md")) seenAfterMs = clock.now().getTime() - pushedAt;
+      if (paths(await listNotes(database.db, aliceId, SECRET)).includes("Work/Pushed.md")) seenAfterMs = clock.now().getTime() - pushedAt;
     }
     expect(seenAfterMs).not.toBeNull();
     expect(seenAfterMs).toBeLessThanOrEqual(10 * 60_000);
@@ -549,7 +549,7 @@ describe("the source's failures", () => {
     source.fail("getCursor", "source.disconnected");
     await sync(aliceId);
     expect((await findSource(database.db, aliceId))?.status).toBe("disconnected");
-    expect(paths(await listNotes(database.db, aliceId))).toEqual(["Work/Clients/Acme.md", "Work/Plan.md"]);
+    expect(paths(await listNotes(database.db, aliceId, SECRET))).toEqual(["Work/Clients/Acme.md", "Work/Plan.md"]);
   });
 
   it("records a failed run with the code when the vault cannot be listed", async () => {
@@ -569,7 +569,7 @@ describe("the source's failures", () => {
     await enqueueVaultSync(jobsContext(), { userId: aliceId, trigger: "picks" });
     await runDueJobs(jobsContext(), { handlers: locked, queues: [VAULT_SYNC_QUEUE], random: () => 0 });
     expect(await findLatestRun(database.db, aliceId)).toMatchObject({ status: "failed", errorCode: "vault.source_credentials_unreadable" });
-    expect(paths(await listNotes(database.db, aliceId))).toEqual(["Work/Clients/Acme.md", "Work/Plan.md"]);
+    expect(paths(await listNotes(database.db, aliceId, SECRET))).toEqual(["Work/Clients/Acme.md", "Work/Plan.md"]);
     expect(await findSource(database.db, aliceId)).not.toBeNull();
   });
 

@@ -94,7 +94,7 @@ describe("a sync over the plan's caps", () => {
   it("copies and indexes only the notes that fit, and records how many it left out", async () => {
     await connect(FIVE_NOTES);
     await sync({ maxNotes: 3, maxBytes: null });
-    expect((await listNotes(database.db, userId)).map((note) => note.path)).toEqual(["Work/A.md", "Work/B.md", "Work/C.md"]);
+    expect((await listNotes(database.db, userId, SECRET)).map((note) => note.path)).toEqual(["Work/A.md", "Work/B.md", "Work/C.md"]);
     expect(storage.objects().size).toBe(3);
     expect(await findLatestRun(database.db, userId)).toMatchObject({ status: "succeeded", copied: 3, skippedOverLimit: 2 });
     expect(await getCopyTotals(database.db, userId)).toEqual({ notes: 3, bytes: 9 });
@@ -110,7 +110,7 @@ describe("a sync over the plan's caps", () => {
     source.write("Work/F.md", "# F");
     await sync({ maxNotes: 5, maxBytes: null });
     expect(await findLatestRun(database.db, userId)).toMatchObject({ status: "succeeded", plannedCopies: 0, skippedOverLimit: 1 });
-    expect((await listNotes(database.db, userId)).map((note) => note.path)).not.toContain("Work/F.md");
+    expect((await listNotes(database.db, userId, SECRET)).map((note) => note.path)).not.toContain("Work/F.md");
   });
 
   it("copies the rest once a plan with larger caps is granted, without waiting for a push", async () => {

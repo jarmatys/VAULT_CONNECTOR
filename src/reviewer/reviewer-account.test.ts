@@ -112,7 +112,7 @@ describe("the reviewer account", () => {
     expect(login.ok).toBe(true);
 
     await sync();
-    expect((await listNotes(database.db, created.value.userId)).map((note) => note.path).sort()).toEqual([
+    expect((await listNotes(database.db, created.value.userId, KEY_SECRET)).map((note) => note.path).sort()).toEqual([
       "Meetings/2026-03-02 Seed swap.md",
       "Projects/Garden Co-op/Plan.md",
       "Projects/Garden Co-op/Watering rota.md",

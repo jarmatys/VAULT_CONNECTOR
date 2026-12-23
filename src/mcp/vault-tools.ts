@@ -139,6 +139,9 @@ export function registerVaultTools(server: McpServer, input: { readonly userId: 
           const opened = await openSharedNotes(ctx, userId);
           if (opened.kind === "blocked") return toolError(opened.reason);
           const { shared } = opened;
+          // The gate refuses an instance without a note store, so there is a key secret here.
+          if (ctx.storage === null) return toolError(copy.unconfigured);
+          const { keySecret } = ctx.storage;
           const requested = args.folder === undefined ? null : normalizeFolder(args.folder);
           const folder = requested === null || requested === "" ? requested : resolveSearchFolder(requested, shared);
           if (requested !== null && folder === null) {
@@ -156,6 +159,7 @@ export function registerVaultTools(server: McpServer, input: { readonly userId: 
           const outcome = await withSearchAllowance(moduleContext, userId, (db) =>
             rankPassages(db, {
               userId,
+              keySecret,
               query: args.query,
               embedder,
               queryVector,
@@ -281,7 +285,7 @@ export type SharedNotesGate = { readonly kind: "ready"; readonly shared: SharedN
 async function openSharedNotes(ctx: VaultReadContext, userId: string): Promise<SharedNotesGate> {
   const ended = await explainEndedAccess(ctx, userId);
   if (ended !== null) return { kind: "blocked", reason: ended };
-  const shared = await loadSharedNotes(ctx.db, userId);
+  const shared = await loadSharedNotes(ctx.db, userId, ctx.storage?.keySecret ?? null);
   const blocked = await explainEmpty(ctx, userId, shared);
   return blocked === null ? { kind: "ready", shared } : { kind: "blocked", reason: blocked };
 }
@@ -300,7 +304,7 @@ async function explainEmpty(ctx: VaultReadContext, userId: string, shared: Share
 
 async function describeStatus(ctx: VaultReadContext, userId: string): Promise<string> {
   const source = await findSource(ctx.db, userId);
-  const shared = await loadSharedNotes(ctx.db, userId);
+  const shared = await loadSharedNotes(ctx.db, userId, ctx.storage?.keySecret ?? null);
   const latest = await findLatestRun(ctx.db, userId);
   const open = await findOpenRun(ctx.db, userId);
   const vaultLines = [

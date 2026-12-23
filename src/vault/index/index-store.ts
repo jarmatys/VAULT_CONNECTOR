@@ -1,8 +1,11 @@
 // The search index's rows: which notes still need passages, the replacement of one note's passages, the account's
 // last failure and its progress. A note's passages are replaced in one transaction that locks the note row and checks
-// its version, so a step that read an older copy never overwrites newer passages and a note never has a mix.
+// its version, so a step that read an older copy never overwrites newer passages and a note never has a mix. A passage's
+// heading and body are sealed under the account's key and its search text is stored as keyed tokens (account-cipher.ts).
 import type { Queryable } from "@softure-ai/db";
 import { sql } from "drizzle-orm";
+import { createAccountCipher } from "../content/account-cipher.ts";
+import { openNoteField } from "../sync/sync-store.ts";
 
 export interface PendingNote {
   readonly path: string;
@@ -14,6 +17,7 @@ export interface IndexedPassage {
   readonly ordinal: number;
   readonly heading: string;
   readonly body: string;
+  /** The text the passage is found by (title, headings and body); stored only as its tokens. */
   readonly searchText: string;
   /** Null on a keyword-only index. */
   readonly embedding: readonly number[] | null;
@@ -23,14 +27,18 @@ export interface IndexedPassage {
  * Notes whose passages are missing or out of date: never indexed, indexed from another version, or with another model
  * (`model` is the embedding model's id, '' for a keyword-only index).
  */
-export async function listPendingNotes(db: Queryable, input: { readonly userId: string; readonly model: string; readonly limit: number }): Promise<PendingNote[]> {
+export async function listPendingNotes(
+  db: Queryable,
+  input: { readonly userId: string; readonly keySecret: string; readonly model: string; readonly limit: number },
+): Promise<PendingNote[]> {
   const result = await db.execute<{ path: string; version: string; title: string }>(sql`
     SELECT path, version, title FROM vault.notes
     WHERE user_id = ${input.userId}
       AND (indexed_version IS DISTINCT FROM version OR indexed_model IS DISTINCT FROM ${input.model})
     ORDER BY path
     LIMIT ${input.limit}`);
-  return result.rows.map((row) => ({ path: row.path, version: row.version, title: row.title }));
+  const cipher = createAccountCipher(input.keySecret, input.userId);
+  return result.rows.map((row) => ({ path: row.path, version: row.version, title: openNoteField(cipher, "title", row.path, row.title) }));
 }
 
 /** Takes the account's indexing until `until`; false when another step holds it or the account has no source. */
@@ -64,6 +72,7 @@ export async function replaceNotePassages(
   db: Queryable,
   input: {
     readonly userId: string;
+    readonly keySecret: string;
     readonly path: string;
     readonly version: string;
     readonly model: string;
@@ -77,8 +86,11 @@ export async function replaceNotePassages(
     if (current.rows[0]?.version !== input.version) return false;
     await tx.execute(sql`DELETE FROM vault.passages WHERE user_id = ${input.userId} AND path = ${input.path}`);
     if (input.passages.length > 0) {
+      const cipher = createAccountCipher(input.keySecret, input.userId);
+      const seal = (field: "heading" | "body", passage: IndexedPassage) => cipher.sealText(getPassageFieldName(field, input.path, passage.ordinal), passage[field]);
       const rows = input.passages.map(
-        (passage) => sql`(${input.userId}, ${input.path}, ${passage.ordinal}, ${passage.heading}, ${passage.body}, ${passage.searchText},
+        (passage) => sql`(${input.userId}, ${input.path}, ${passage.ordinal}, ${seal("heading", passage)}, ${seal("body", passage)},
+          ${cipher.toSearchTokens(passage.searchText).join(" ")},
           ${passage.embedding === null ? null : toVectorLiteral(passage.embedding)}::public.vector)`,
       );
       await tx.execute(sql`
@@ -144,6 +156,11 @@ export async function getIndexProgress(db: Queryable, input: { readonly userId: 
     lastIndexedAt: row?.last_indexed_at == null ? null : new Date(row.last_indexed_at),
     failure: failed === undefined ? null : { errorCode: failed.error_code, failedAt: new Date(failed.failed_at) },
   };
+}
+
+/** Where a passage's heading or body is sealed: the additional data binds it to its note and place in the note. */
+export function getPassageFieldName(field: "heading" | "body", path: string, ordinal: number): string {
+  return `passages/${field}/${String(ordinal)}/${path}`;
 }
 
 /** pgvector's text form of a vector. */

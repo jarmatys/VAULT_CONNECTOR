@@ -136,7 +136,7 @@ describe("connecting an S3 bucket", () => {
     await enqueueVaultSync({ db: database.db, clock, config }, { userId: aliceId, trigger: "webhook" });
     await runDueJobs({ db: database.db, clock, config }, { handlers: handlerSet, queues: [VAULT_SYNC_QUEUE], random: () => 0 });
 
-    expect((await listNotes(database.db, aliceId)).map((note) => note.path)).toEqual(["Work/Plan.md"]);
+    expect((await listNotes(database.db, aliceId, SECRET)).map((note) => note.path)).toEqual(["Work/Plan.md"]);
     expect(new Set(resolved)).toEqual(new Set(["s3.fictional-store.test"]));
   });
 
@@ -188,7 +188,7 @@ describe("syncing an S3 bucket", () => {
     await pick(aliceId, ["Work"]);
     const handlerSet = handlers();
     await sync("webhook", handlerSet);
-    expect((await listNotes(database.db, aliceId)).map((note) => note.path)).toEqual(["Work/Plan.md"]);
+    expect((await listNotes(database.db, aliceId, SECRET)).map((note) => note.path)).toEqual(["Work/Plan.md"]);
 
     const listsBefore = s3.calls.list;
     await sync("schedule", handlerSet);
@@ -198,7 +198,7 @@ describe("syncing an S3 bucket", () => {
     s3.put("vault/Work/Next.md", "# Next");
     s3.remove("vault/Work/Plan.md");
     await sync("schedule", handlerSet);
-    expect((await listNotes(database.db, aliceId)).map((note) => note.path)).toEqual(["Work/Next.md"]);
+    expect((await listNotes(database.db, aliceId, SECRET)).map((note) => note.path)).toEqual(["Work/Next.md"]);
 
     s3.fail("list", 403);
     s3.put("vault/Work/Later.md", "# Later");
