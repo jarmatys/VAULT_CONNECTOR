@@ -75,7 +75,7 @@
     "@opennextjs/cloudflare": "^1.20.17",
     "@playwright/test": "^1.63.0",
     "@softure-ai/config": "^0.3.0",
-    "@softure-ai/skills": "^0.51.0",
+    "@softure-ai/skills": "^0.51.1",
     "@softure-ai/testing": "^0.9.0",
     "@tailwindcss/postcss": "^4.3.4",
     "@types/markdown-it": "^14.2.0",
