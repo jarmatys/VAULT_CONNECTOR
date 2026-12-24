@@ -65,7 +65,7 @@ describe("the release workflows", () => {
     expect(job).toContain("    runs-on: ubuntu-latest\n");
     expect(job).not.toMatch(/^ {4}if:/m);
     const skills = JSON.parse(readFileSync(join(ROOT, "node_modules/@softure-ai/skills/package.json"), "utf8")) as { version: string };
-    expect(job).toContain(`npx --yes --package @softure-ai/skills@${skills.version} softure-skills doctor`);
+    expect(job).toContain(`npx --yes --ignore-scripts --package @softure-ai/skills@${skills.version} softure-skills doctor`);
     expect(checks.match(/softure-skills doctor/g)).toHaveLength(1);
     expect(checks).not.toMatch(/^ {2}pull_request:\n {4}paths/m);
   });
@@ -81,7 +81,7 @@ describe("the release workflows", () => {
     expect(sync).toContain("  actions: write");
     expect(sync).toContain("runs-on: ubuntu-latest");
     const skills = JSON.parse(readFileSync(join(ROOT, "node_modules/@softure-ai/skills/package.json"), "utf8")) as { version: string };
-    expect(sync).toContain(`npx --yes --package @softure-ai/skills@${skills.version} softure-skills roadmap-sync --push`);
+    expect(sync).toContain(`npx --yes --ignore-scripts --package @softure-ai/skills@${skills.version} softure-skills roadmap-sync --push`);
     expect(sync).toContain("actions/workflows/checks.yml/dispatches");
     expect(readWorkflow("checks.yml")).toContain("  workflow_dispatch:\n");
   });
@@ -195,7 +195,7 @@ describe("the release workflows", () => {
 
   it("name the package of every command npx may download, since anyone can register a free name", () => {
     const guides = ["README.md", "CONTRIBUTING.md", ".env.example", "docker-compose.yml", "docs/deployment.md", "docs/self-hosting.md", ...workflowNames.map((name) => `.github/workflows/${name}`)];
-    const known = /^(?:--yes )?(?:(?:--package[= ])?@softure-ai\/|--no-install |wrangler\b|playwright\b|softure migrate\b)/;
+    const known = /^(?:--yes )?(?:--ignore-scripts )?(?:(?:--package[= ])?@softure-ai\/|--no-install |wrangler\b|playwright\b|softure migrate\b)/;
     for (const guide of guides) {
       for (const match of readFileSync(join(ROOT, guide), "utf8").matchAll(/\bnpx\s+([^\n`]+)/g)) expect(match[1], guide).toMatch(known);
     }
