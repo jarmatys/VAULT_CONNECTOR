@@ -27,4 +27,4 @@
 
 #### Automated
 
-- [ ] 1.1 `DESIGN.md` records the colour; the gates and the doctor are green
+- [x] 1.1 `DESIGN.md` records the colour; the gates and the doctor are green — ad4e5e2 (verified by agent: typecheck and lint exit 0, 871 of 871 unit tests, doctor exit 0)

@@ -1,12 +1,13 @@
 ---
 change_id: record-gold-brand-colour
 title: "The design document names gold as the product's icon and brand colour"
-status: implementing
+status: archived
 roadmap_item: null
 issue: 116
 branch: claude/lucid-galileo-jes9o2
 created: 2026-12-26
 updated: 2026-12-26
+archived_at: 2026-12-26
 ---
 
 ## Intent
@@ -29,3 +30,9 @@ product has no icon and no PWA yet, so the colour is recorded in the design docu
 
 - Research and frame skipped: a documentation change; the findings are in plan.md.
 - Placement: unlinked, a one-off ordered by the issue. The project stays paused; no roadmap item is started.
+
+## Done
+
+- `DESIGN.md` names gold `#CA8A04` (`#FACC15` in the dark scheme) as the brand and icon colour, with the glyph and the
+  contrast for each scheme.
+- No owner step.
