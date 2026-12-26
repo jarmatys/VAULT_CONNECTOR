@@ -45,9 +45,9 @@ VaultConnector's own: how the product applies the kit and what its colours mean.
 | `blue` | information, work in progress (indexing, syncing) |
 | `gray` | not shared, not configured, switched off |
 
-The theme's `primary` blue is the one action per screen; the product has no brand accent of its own (the amber of the
-first draft is gone with Flat Paint). Never Obsidian's purple (trademark distance), and no vault, lock or padlock
-clichés as decoration.
+The theme's `primary` blue is the one action per screen. The brand colour, gold (see "Identity"), belongs to the
+product's icon and is not an accent on screens. Never Obsidian's purple (trademark distance), and no vault, lock or
+padlock clichés as decoration.
 
 ## Surfaces
 
@@ -77,10 +77,20 @@ clichés as decoration.
 
 - **Creative north star: "A lamp in the archive."** Calm, legible, precise. The product holds people's private notes,
   so nothing on screen shouts, sells or animates for its own sake.
+- **Brand colour: gold `#CA8A04`**, with the lighter `#FACC15` for the dark scheme (owner, 2026-12-26). It is the
+  colour of the product's icon wherever one is drawn (favicon, `apple-touch-icon`, PWA icons), so the app is easy to
+  tell apart on a phone:
+
+  | Scheme | Background | Glyph | Contrast |
+  | --- | --- | --- | --- |
+  | light | `#CA8A04` | dark, `#1C1917` | 5.95:1 |
+  | dark | `#1C1917` | gold, `#FACC15` | 11.42:1 |
+
+  Never a white glyph on the gold (2.94:1, below the 4.5:1 minimum), and never white on black in the dark scheme.
 - **Tone of copy:** plain English, short sentences, concrete promises ("only the folders you pick", "read-only").
   Privacy is stated as fact, not as fear.
 - **Footer:** "<!-- language: pl -->Built by Jarosław Armatys<!-- /language -->" linking to armatys.me, and a link to the source code (AGPL section 13).
 
 ## Open
 
-- Logo and favicon (the sidebar shows a "V" mark in the meantime).
+- Logo and favicon, in the brand colour above (the sidebar shows a "V" mark in the meantime).
