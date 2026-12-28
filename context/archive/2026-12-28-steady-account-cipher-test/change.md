@@ -1,12 +1,12 @@
 ---
 change_id: steady-account-cipher-test
 title: "The account cipher test never fails by chance"
-status: new
+status: archived
 roadmap_item: null
-branch: null
+branch: claude/project-thread-gns8bu
 created: 2026-12-28
 updated: 2026-12-28
-archived_at: null
+archived_at: 2026-12-28
 ---
 
 ## Intent
@@ -28,3 +28,12 @@ chance: 1.8% of 200,000 random values of the same length held them. It failed on
 ## Notes
 
 - Found while carrying cockpit issue #118; kept out of that change, which only bumps a package.
+- Research and frame skipped: one assertion in one test; the findings are in plan.md.
+- No release, no deploy; the project stays paused, and this change starts no roadmap item.
+
+## Done
+
+- The test checks that neither the sealed text nor its decoded payload holds the whole plain text; the two-letter check
+  that failed by chance is gone.
+- `src/vault/content/account-cipher.ts` is unchanged.
+- No owner step.

@@ -41,7 +41,10 @@ describe("createAccountCipher", () => {
   it("seals text for one field and opens it only there", () => {
     const sealed = alice.sealText("notes/title/A.md", ACCENTED);
     expect(sealed).toMatch(/^vce1\.[A-Za-z0-9_-]+$/);
-    expect(sealed).not.toContain("Za");
+    // The payload is random base64url, so a short substring can appear by chance; the whole plain text cannot.
+    expect(sealed).not.toContain(ACCENTED);
+    const payload = Buffer.from(sealed.slice("vce1.".length), "base64url");
+    expect(payload.includes(Buffer.from(ACCENTED, "utf8"))).toBe(false);
     expect(alice.openText("notes/title/A.md", sealed)).toBe(ACCENTED);
     expect(alice.openText("notes/title/B.md", sealed)).toBeNull();
     expect(createAccountCipher(SECRET, BOB).openText("notes/title/A.md", sealed)).toBeNull();
