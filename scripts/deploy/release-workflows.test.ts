@@ -64,6 +64,7 @@ describe("the release workflows", () => {
     expect(job).toContain("    name: context-doctor\n");
     expect(job).toContain("    runs-on: ubuntu-latest\n");
     expect(job).not.toMatch(/^ {4}if:/m);
+    expect(job).toMatch(/^ {10}fetch-depth: 2$/m);
     const skills = JSON.parse(readFileSync(join(ROOT, "node_modules/@softure-ai/skills/package.json"), "utf8")) as { version: string };
     expect(job).toContain(`npx --yes --ignore-scripts --package @softure-ai/skills@${skills.version} softure-skills doctor`);
     expect(checks.match(/softure-skills doctor/g)).toHaveLength(1);
