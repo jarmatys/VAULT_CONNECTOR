@@ -4,7 +4,7 @@
   "mode": "autonomous",
   "main_branch": "master",
   "chat_language": "pl",
-  "updated_at": "2026-12-22T15:12:26Z",
+  "updated_at": "2026-12-28T01:21:53Z",
   "active_roadmap": null,
   "queued": [
     {
@@ -127,7 +127,16 @@
       ]
     }
   ],
-  "open_changes": [],
+  "open_changes": [
+    {
+      "change_id": "steady-account-cipher-test",
+      "title": "The account cipher test never fails by chance",
+      "status": "new",
+      "roadmap_item": null,
+      "updated": "2026-12-28",
+      "stage": null
+    }
+  ],
   "owner_queue": [],
   "owner_queue_pending": [],
   "release_pending": null,
