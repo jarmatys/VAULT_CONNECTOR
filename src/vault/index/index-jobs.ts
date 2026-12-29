@@ -1,7 +1,8 @@
 // The index's background jobs: `vault.index` runs one step of one account; a sync step that copied or removed notes
 // enqueues it, and `vault.index-check` enqueues it every five minutes for every account with pending notes (after a
 // change of model, or when a step's retries ran out). Every enqueue outside a running step carries the dedup key
-// `vault.index:<account>`, so a burst of sync steps merges into one pending index step.
+// `vault.index:<account>`, so a burst of sync steps merges into one pending index step; while a step runs, the burst
+// merges into one step queued behind it.
 import { ok, type Clock, type SoftureConfig } from "@softure-ai/core";
 import type { Queryable } from "@softure-ai/db";
 import type { FileStorage } from "@softure-ai/files";
@@ -35,12 +36,15 @@ export function readVaultIndexDependencies(env: Readonly<Record<string, string |
   };
 }
 
-/** Enqueues an index step for the account, merged with one already pending. */
+/**
+ * Enqueues an index step for the account, merged with one already pending. While a step runs, one step is queued
+ * behind it instead: the running step may already have looked for pending notes (#125).
+ */
 export async function enqueueVaultIndex(
   ctx: { readonly db: Queryable; readonly clock: Clock; readonly config: SoftureConfig },
   input: { readonly userId: string; readonly origin: string },
 ): Promise<void> {
-  await enqueueJob(ctx, { queue: VAULT_INDEX_QUEUE, payload: { userId: input.userId }, dedupKey: `vault.index:${input.userId}`, origin: input.origin });
+  await enqueueJob(ctx, { queue: VAULT_INDEX_QUEUE, payload: { userId: input.userId }, dedupKey: `vault.index:${input.userId}`, whileRunning: "follow-up", origin: input.origin });
 }
 
 export function createVaultIndexJobHandlers(dependencies: VaultIndexDependencies | (() => VaultIndexDependencies)): JobHandlers {

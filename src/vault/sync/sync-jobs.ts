@@ -51,15 +51,16 @@ export function readVaultSyncDependencies(env: Readonly<Record<string, string | 
 }
 
 /**
- * Enqueues a step for the account, merged with one already pending or running. A push or a change of picks also leaves
- * a request on the source, so a running step it merged into, which may have listed the vault already, starts another.
+ * Enqueues a step for the account, merged with one already pending; while a step runs, one step is queued behind it
+ * (#125). A push or a change of picks also leaves a request on the source, so a running step that listed the vault
+ * already starts another.
  */
 export async function enqueueVaultSync(
   ctx: { readonly db: Queryable; readonly clock: Clock; readonly config: SoftureConfig },
   input: { readonly userId: string; readonly trigger: SyncTrigger },
 ): Promise<void> {
   if (input.trigger !== "schedule") await requestSync(ctx.db, { userId: input.userId, now: ctx.clock.now() });
-  await enqueueJob(ctx, { queue: VAULT_SYNC_QUEUE, payload: input, dedupKey: `vault.sync:${input.userId}`, origin: `vault.${input.trigger}` });
+  await enqueueJob(ctx, { queue: VAULT_SYNC_QUEUE, payload: input, dedupKey: `vault.sync:${input.userId}`, whileRunning: "follow-up", origin: `vault.${input.trigger}` });
 }
 
 const syncPayload = z.object({ userId: z.uuid(), trigger: z.enum(SYNC_TRIGGERS) });

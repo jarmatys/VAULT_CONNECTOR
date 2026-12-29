@@ -45,7 +45,7 @@
     "@softure-ai/db": "^0.1.19",
     "@softure-ai/feature-switches": "^0.2.2",
     "@softure-ai/files": "^0.14.4",
-    "@softure-ai/jobs": "^0.1.22",
+    "@softure-ai/jobs": "^0.1.28",
     "@softure-ai/llm": "^0.4.2",
     "@softure-ai/mailing": "^0.3.2",
     "@softure-ai/mcp-access": "^0.7.14",
