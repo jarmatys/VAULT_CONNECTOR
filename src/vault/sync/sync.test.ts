@@ -9,6 +9,7 @@ import type { TestDatabase } from "@softure-ai/db/testing";
 import { createVaultTestDatabase } from "../testing/test-database.ts";
 import type { FileStorage } from "@softure-ai/files";
 import { createMemoryStorage, type MemoryStorage } from "@softure-ai/files/testing";
+import { claimJobs } from "@softure-ai/jobs/server";
 import { listJobs, runDueJobs } from "@softure-ai/jobs/testing";
 import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -526,6 +527,15 @@ describe("the five-minute check", () => {
     await connect(aliceId, VAULT, ["Work"]);
     for (let push = 0; push < 3; push += 1) await enqueueVaultSync(jobsContext(), { userId: aliceId, trigger: "webhook" });
     expect((await listJobs(database.db)).filter((job) => job.queue === VAULT_SYNC_QUEUE && job.status === "pending")).toHaveLength(1);
+  });
+
+  it("queues one step behind a running step instead of joining it, which later pushes join (#125)", async () => {
+    await connect(aliceId, VAULT, ["Work"]);
+    await enqueueVaultSync(jobsContext(), { userId: aliceId, trigger: "webhook" });
+    expect(await claimJobs(jobsContext(), { queue: VAULT_SYNC_QUEUE, limit: 1, workerId: "worker" })).toHaveLength(1);
+    for (let push = 0; push < 3; push += 1) await enqueueVaultSync(jobsContext(), { userId: aliceId, trigger: "webhook" });
+    const syncJobs = (await listJobs(database.db)).filter((job) => job.queue === VAULT_SYNC_QUEUE);
+    expect(syncJobs.map((job) => job.status).sort()).toEqual(["pending", "running"]);
   });
 });
 

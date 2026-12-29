@@ -7,6 +7,7 @@ import { createTestClock, err, type TestClock } from "@softure-ai/core";
 import type { TestDatabase } from "@softure-ai/db/testing";
 import type { FileStorage } from "@softure-ai/files";
 import { createMemoryStorage, type MemoryStorage } from "@softure-ai/files/testing";
+import { claimJobs } from "@softure-ai/jobs/server";
 import { listJobs, runDueJobs } from "@softure-ai/jobs/testing";
 import { createEmbedder, openAiCompatibleEmbeddingModel, type Embedder, type WorkersAiBinding } from "@softure-ai/llm";
 import { embedWords, fakeEmbeddingModel, type FakeEmbeddingModel } from "@softure-ai/llm/testing";
@@ -106,6 +107,18 @@ async function readVector(userId: string, path: string, ordinal: number): Promis
 }
 
 describe("indexing synced notes", () => {
+  it("indexes notes a sync copied while the account's index step was running, without waiting for the check (#125)", async () => {
+    const source = await connect(aliceId, { "Work/A.md": "First" }, ["Work"]);
+    await sync(aliceId);
+    // The step that the first sync enqueued is running and has already looked for pending notes.
+    expect(await claimJobs(jobsContext(), { queue: VAULT_INDEX_QUEUE, limit: 1, workerId: "worker" })).toHaveLength(1);
+    source.write("Work/B.md", "Second");
+    expect((await sync(aliceId)).failed).toBe(0);
+    expect((await listJobs(database.db)).filter((job) => job.queue === VAULT_INDEX_QUEUE && job.status === "pending")).toHaveLength(1);
+    expect((await index(null)).failed).toBe(0);
+    expect(await getIndexProgress(database.db, { userId: aliceId, model: "" })).toMatchObject({ notes: 2, indexed: 2, failure: null });
+  });
+
   it.each([
     { name: "a NUL character in its text and title", text: "---\ntitle: Odd \u0000 title\ntags: [a\u0000b]\n---\nBody \u0000 text" },
     { name: "a heading longer than the column", text: `# ${"long ".repeat(600)}\nBody` },
