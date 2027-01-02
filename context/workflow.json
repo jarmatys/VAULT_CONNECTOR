@@ -50,6 +50,9 @@
       "DESIGN.md"
     ]
   },
+  "ciUsage": {
+    "monthMinutes": 1300
+  },
   "evidence": {
     "store": "project-files",
     "path": "vault-connector/evidence"

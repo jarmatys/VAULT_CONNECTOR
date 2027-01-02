@@ -16,10 +16,6 @@ const workflowNames = readdirSync(WORKFLOWS).filter((name) => name.endsWith(".ym
 const SOFTURE_PIN = "ceec3b9274474c1c1daac072e5f232ad5f9fe82c";
 const DEPLOY_CLI_VERSION = "0.7.25";
 
-/** The commit of SOFTURE/AI that last changed its reusable ci-usage workflow (CLI @softure-ai/ci-usage 0.1.3, close-issue). */
-const CI_USAGE_PIN = "54df49ac594edffbdb51e88822a62133139dbf0c";
-const CI_USAGE_WORKFLOW = "SOFTURE/AI/.github/workflows/ci-usage.yml";
-
 /** The workflows that hold production secrets or write releases. */
 const PRODUCTION_WORKFLOWS = ["release.yml", "auto-release.yml", "backup.yml", "backup-verify.yml"];
 
@@ -34,8 +30,7 @@ describe("the release workflows", () => {
   it("call SOFTURE/AI only at a pinned commit, never at a moving ref", () => {
     for (const name of workflowNames) {
       for (const match of readWorkflow(name).matchAll(/uses: (SOFTURE\/AI\/[^@\s]+)@(\S+)/g)) {
-        const pin = match[1] === CI_USAGE_WORKFLOW ? CI_USAGE_PIN : SOFTURE_PIN;
-        expect(`${name}: ${match[2] ?? ""}`).toBe(`${name}: ${pin}`);
+        expect(`${name}: ${match[2] ?? ""}`).toBe(`${name}: ${SOFTURE_PIN}`);
       }
     }
   });
@@ -119,23 +114,20 @@ describe("the release workflows", () => {
     expect(readFileSync(join(ROOT, ".github/actions/playwright/action.yml"), "utf8")).toContain("path: ~/.cache/ms-playwright");
   });
 
-  it("report the CI minutes every Monday and on demand, with read access and the issue only, kept closed", () => {
+  it("report the CI minutes every Monday and on demand with the installed skills version, without secrets", () => {
     const ciUsage = readWorkflow("ci-usage.yml");
-    expect(ciUsage).toContain('cron: "30 6 * * 1"');
-    expect(ciUsage).toContain("workflow_dispatch:");
-    expect(ciUsage).toContain(`uses: ${CI_USAGE_WORKFLOW}@${CI_USAGE_PIN}`);
-    expect(ciUsage).toMatch(/permissions:\n\s+contents: read\n\s+actions: read\n\s+issues: write\n/);
-    expect(ciUsage).not.toMatch(/\$\{\{\s*secrets\./);
-    expect(ciUsage).toMatch(/\n\s+close-issue: true\n/);
+    expect(ciUsage).toMatch(/schedule:\n\s+- cron: "\d+ \d+ \* \* 1"/);
+    expect(ciUsage).toContain("  workflow_dispatch:\n");
+    expect(ciUsage).toMatch(/\npermissions:\n {2}actions: read .*\n {2}contents: read .*\n {2}issues: write .*\n\n/);
+    expect(ciUsage).not.toContain("secrets.");
+    expect(ciUsage).toContain("    runs-on: ubuntu-latest\n");
+    const skills = JSON.parse(readFileSync(join(ROOT, "node_modules/@softure-ai/skills/package.json"), "utf8")) as { version: string };
+    expect(ciUsage).toContain(`npx --yes --ignore-scripts --package @softure-ai/skills@${skills.version} softure-skills ci-usage --issue`);
   });
 
-  it("turn a week of CI minutes over the limit into an issue, on GitHub's runner, without installing packages", () => {
-    const limit = readWorkflow("ci-usage.yml").split("\n  limit:\n")[1] ?? "";
-    expect(limit).toContain("    needs: ci-usage\n    runs-on: ubuntu-latest\n");
-    expect(limit).toContain("    permissions:\n      contents: read\n      issues: write\n");
-    expect(limit).toMatch(/WEEKLY_LIMIT_MINUTES: "[1-9]\d*"/);
-    expect(limit).toContain("node scripts/ci-usage-limit.ts ci-usage-report/ci-usage.json");
-    expect(limit).not.toContain("npm ci");
+  it("set a monthly limit of CI minutes for the report", () => {
+    const workflow = JSON.parse(readFileSync(join(ROOT, "context/workflow.json"), "utf8")) as { ciUsage: { monthMinutes: number } };
+    expect(workflow.ciUsage.monthMinutes).toBe(1300);
   });
 
   it("verify with the same @softure-ai/deploy version as the pin", () => {

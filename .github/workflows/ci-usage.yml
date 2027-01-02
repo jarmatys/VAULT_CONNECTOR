@@ -1,84 +1,34 @@
-# The CI minutes report of this repository (@softure-ai/ci-usage): every Monday at 06:30 UTC and by hand
-# (Actions → ci-usage → Run workflow). It reads this repository's runs with GITHUB_TOKEN, so it needs no secret, and
-# keeps the issue "CI usage report" (label `ci-usage`) up to date; the JSON also lands in the artifact
-# `ci-usage-report`. `close-issue` keeps that issue closed: every optimisation the report finds becomes an issue of its
-# own, so the report never waits in the open-issue queue (read it by its label, open or closed). Every job here runs
-# on GitHub's `ubuntu-latest` (the repository is public, so its minutes are free); the report measures minutes and
-# their list price, not an invoice. Copied from SOFTURE/AI tools/ci-usage/examples/ci-usage.yml, pinned to the commit
-# that last changed the reusable workflow. The second job compares the total with WEEKLY_LIMIT_MINUTES (docs/ci-usage.md):
-# a week over it opens one issue labelled `ci-usage-limit`, and the next report within it closes that issue.
+# The weekly CI usage report (@softure-ai/skills, WORKFLOW §2 "CI minutes"): every Monday and by hand (Actions → ci-usage →
+# Run workflow). The report is the run's summary. Above `ciUsage.monthMinutes` in context/workflow.json the run is red and
+# the issue "CI usage above threshold" is open until a report is back under it (docs/ci-usage.md). Printed by the installer.
 name: ci-usage
 
 on:
   schedule:
-    - cron: "30 6 * * 1"
+    - cron: "17 6 * * 1"  # Mondays, 06:17 UTC
   workflow_dispatch:
-    inputs:
-      days:
-        description: Length of the period in days, ending now (1 to 31)
-        type: string
-        default: "7"
 
-permissions: {}
+permissions:
+  actions: read    # workflow runs and their jobs
+  contents: read   # the workflow files, for the likely causes
+  issues: write    # open, update or close the "CI usage above threshold" issue
+
+concurrency:
+  group: ci-usage
+  cancel-in-progress: true
 
 jobs:
   ci-usage:
-    uses: SOFTURE/AI/.github/workflows/ci-usage.yml@54df49ac594edffbdb51e88822a62133139dbf0c
-    permissions:
-      contents: read
-      actions: read
-      issues: write
-    with:
-      days: ${{ inputs.days || '7' }}
-      close-issue: true
-
-  limit:
-    name: compare with the weekly limit
-    needs: ci-usage
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      issues: write
-    env:
-      WEEKLY_LIMIT_MINUTES: "300"
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
-      - uses: actions/download-artifact@v4
-        with:
-          name: ci-usage-report
-          path: ci-usage-report
-      - name: Judge the report
-        id: judge
-        run: |
-          node scripts/ci-usage-limit.ts ci-usage-report/ci-usage.json "$WEEKLY_LIMIT_MINUTES" > finding.md
-          cat finding.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Report a week over the limit
-        if: steps.judge.outputs.exceeded == 'true'
-        env:
+          fetch-depth: 0     # the history finds each roadmap item's merge commit (the CI estimate, §5.4)
+          filter: blob:none  # commits only; file contents come with the sparse checkout
+          sparse-checkout: |
+            .github
+            context
+      - env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          echo "::warning title=CI usage::CI used more minutes than the weekly limit of $WEEKLY_LIMIT_MINUTES"
-          printf '\nRun: %s\n' "$RUN_URL" >> finding.md
-          gh label create ci-usage-limit --force --color D93F0B --description "CI used more minutes than the weekly limit"
-          open="$(gh issue list --label ci-usage-limit --state open --limit 1 --json number --jq '.[0].number // empty')"
-          if [ -n "$open" ]; then
-            gh issue comment "$open" --body-file finding.md
-          else
-            gh issue create --title "CI usage is over the weekly limit" --label ci-usage-limit --body-file finding.md
-          fi
-      - name: Close the finding of an earlier week
-        if: steps.judge.outputs.exceeded == 'false'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          for number in $(gh issue list --label ci-usage-limit --state open --limit 100 --json number --jq '.[].number'); do
-            gh issue close "$number" --comment "CI usage is within the weekly limit again: $RUN_URL"
-          done
+        run: npx --yes --ignore-scripts --package @softure-ai/skills@0.59.0 softure-skills ci-usage --issue
