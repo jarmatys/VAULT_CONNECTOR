@@ -25,7 +25,7 @@ updated: 2027-01-02
 
 | ID | Change | Outcome | Depends on | Mode | Status |
 | --- | --- | --- | --- | --- | --- |
-| **CU-1** | `skip-e2e-for-tooling-changes` | a pull request that changes only agent tooling (`.claude/`, `AGENTS.md`, the `@softure-ai/skills` version with its lockfile entry and its pins in the workflows) or only unit tests skips `e2e.yml` and `self-host.yml`; every other pull request runs them as today | — | autonomous | ready |
+| **CU-1** | `skip-e2e-for-tooling-changes` | a pull request that changes only agent tooling (`.claude/`, `AGENTS.md`, the `@softure-ai/skills` version with its lockfile entry and its pins in the workflows) or only unit tests skips `e2e.yml` and `self-host.yml`; every other pull request runs them as today | — | autonomous | done |
 | **CU-2** | `skip-checks-on-tested-files` | on a push to `master` the typecheck, the linter and the unit tests are skipped when the same files (the same git tree, `context/` aside) passed them in a `checks` run; the secret scan and `context-doctor` always run | — | autonomous | ready |
 
 ## Order
@@ -38,7 +38,7 @@ CU-1 first: it saves the most. The two items do not depend on each other, but bo
 ### CU-1: Changes that cannot affect the app skip the e2e suites
 
 - **Change ID:** `skip-e2e-for-tooling-changes`
-- **Status:** ready
+- **Status:** done
 - **Outcome:** a pull request that changes only agent tooling (`.claude/`, `AGENTS.md`, the `@softure-ai/skills` version with its lockfile entry and its pins in the workflows) or only unit tests skips `e2e.yml` and `self-host.yml`; every other pull request runs them as today
 - **Why:** seven of the eight pull requests merged between 2026-12-26 and 2027-01-02 were such changes and used 81 minutes of e2e
 - **Estimated saving:** about 65 minutes a week (81 minutes of skipped jobs, less 8 to 16 minutes for the job that decides)
@@ -74,6 +74,9 @@ _None._
 ## Owner decisions and checks
 
 _None._
+
+## Done
+- **CU-1** `skip-e2e-for-tooling-changes`: a pull request that changes only documentation, agent tooling or unit tests skips `e2e.yml` and `self-host.yml`; everything else, and every release, runs them as before; archived in `archive/2027-01-02-skip-e2e-for-tooling-changes/`
 
 ## Decisions (auto)
 

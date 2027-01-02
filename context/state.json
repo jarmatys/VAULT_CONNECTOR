@@ -4,27 +4,16 @@
   "mode": "autonomous",
   "main_branch": "master",
   "chat_language": "pl",
-  "updated_at": "2027-01-02T07:44:18Z",
+  "updated_at": "2027-01-02T07:55:10Z",
   "active_roadmap": {
     "slug": "ci-usage",
     "title": "Roadmap ci-usage: fewer CI minutes for the same safety",
     "status": "ready",
     "version": "1",
     "path": "context/foundation/roadmap.md",
-    "done": 0,
+    "done": 1,
     "total": 2,
     "items": [
-      {
-        "id": "CU-1",
-        "change_id": "skip-e2e-for-tooling-changes",
-        "outcome": "a pull request that changes only agent tooling (`.claude/`, `AGENTS.md`, the `@softure-ai/skills` version with its lockfile entry and its pins in the workflows) or only unit tests skips `e2e.yml` and `self-host.yml`; every other pull request runs them as today",
-        "status": "ready",
-        "stage": null,
-        "since": null,
-        "detail": null,
-        "prerequisites": [],
-        "mode": "autonomous"
-      },
       {
         "id": "CU-2",
         "change_id": "skip-checks-on-tested-files",
@@ -165,14 +154,6 @@
       "title": "master does not repeat checks on files a pull request already passed",
       "status": "new",
       "roadmap_item": "CU-2",
-      "updated": "2027-01-02",
-      "stage": "ready"
-    },
-    {
-      "change_id": "skip-e2e-for-tooling-changes",
-      "title": "Changes that cannot affect the app skip the e2e suites",
-      "status": "new",
-      "roadmap_item": "CU-1",
       "updated": "2027-01-02",
       "stage": "ready"
     }
