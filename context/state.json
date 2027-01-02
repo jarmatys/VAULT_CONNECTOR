@@ -4,32 +4,41 @@
   "mode": "autonomous",
   "main_branch": "master",
   "chat_language": "pl",
-  "updated_at": "2027-01-02T06:49:55Z",
-  "active_roadmap": null,
+  "updated_at": "2027-01-02T07:44:18Z",
+  "active_roadmap": {
+    "slug": "ci-usage",
+    "title": "Roadmap ci-usage: fewer CI minutes for the same safety",
+    "status": "ready",
+    "version": "1",
+    "path": "context/foundation/roadmap.md",
+    "done": 0,
+    "total": 2,
+    "items": [
+      {
+        "id": "CU-1",
+        "change_id": "skip-e2e-for-tooling-changes",
+        "outcome": "a pull request that changes only agent tooling (`.claude/`, `AGENTS.md`, the `@softure-ai/skills` version with its lockfile entry and its pins in the workflows) or only unit tests skips `e2e.yml` and `self-host.yml`; every other pull request runs them as today",
+        "status": "ready",
+        "stage": null,
+        "since": null,
+        "detail": null,
+        "prerequisites": [],
+        "mode": "autonomous"
+      },
+      {
+        "id": "CU-2",
+        "change_id": "skip-checks-on-tested-files",
+        "outcome": "on a push to `master` the typecheck, the linter and the unit tests are skipped when the same files (the same git tree, `context/` aside) passed them in a `checks` run; the secret scan and `context-doctor` always run",
+        "status": "ready",
+        "stage": null,
+        "since": null,
+        "detail": null,
+        "prerequisites": [],
+        "mode": "autonomous"
+      }
+    ]
+  },
   "queued": [
-    {
-      "slug": "ci-usage",
-      "title": "Roadmap ci-usage: fewer CI minutes for the same safety",
-      "status": "waiting",
-      "path": "context/foundation/roadmaps/roadmap-ci-usage.md",
-      "start_condition": "the owner starts it by name",
-      "done": 0,
-      "total": 2,
-      "items": [
-        {
-          "id": "CU-1",
-          "change_id": "skip-e2e-for-tooling-changes",
-          "outcome": "a pull request that changes only agent tooling (`.claude/`, `AGENTS.md`, the `@softure-ai/skills` version with its lockfile entry and its pins in the workflows) or only unit tests skips `e2e.yml` and `self-host.yml`; every other pull request runs them as today",
-          "status": "proposed"
-        },
-        {
-          "id": "CU-2",
-          "change_id": "skip-checks-on-tested-files",
-          "outcome": "on a push to `master` the typecheck, the linter and the unit tests are skipped when the same files (the same git tree, `context/` aside) passed them in a `checks` run; the secret scan and `context-doctor` always run",
-          "status": "proposed"
-        }
-      ]
-    },
     {
       "slug": "later",
       "title": "Roadmap later: what waits for the owner before the hosted product can go live",
@@ -150,7 +159,24 @@
       ]
     }
   ],
-  "open_changes": [],
+  "open_changes": [
+    {
+      "change_id": "skip-checks-on-tested-files",
+      "title": "master does not repeat checks on files a pull request already passed",
+      "status": "new",
+      "roadmap_item": "CU-2",
+      "updated": "2027-01-02",
+      "stage": "ready"
+    },
+    {
+      "change_id": "skip-e2e-for-tooling-changes",
+      "title": "Changes that cannot affect the app skip the e2e suites",
+      "status": "new",
+      "roadmap_item": "CU-1",
+      "updated": "2027-01-02",
+      "stage": "ready"
+    }
+  ],
   "owner_queue": [],
   "owner_queue_pending": [],
   "release_pending": null,
