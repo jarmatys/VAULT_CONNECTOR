@@ -4,6 +4,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 import { parseJsonc, readRequiredSecrets } from "./wrangler.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
@@ -94,6 +95,23 @@ describe("the release workflows", () => {
       expect(text, name).not.toContain("content/**");
       expect(text, name).not.toContain('"**/*.md"');
     }
+  });
+
+  it("skip the e2e suites only when the base branch's rule says the pull request cannot affect the app", () => {
+    for (const name of ["e2e.yml", "self-host.yml"]) {
+      const { scope, ...suites } = (parse(readWorkflow(name)) as { jobs: Record<string, Record<string, unknown>> }).jobs;
+      // The deciding job itself is never skipped: a skipped job would skip what needs it, the release's deploy included.
+      expect(scope, name).not.toHaveProperty("if");
+      expect(scope?.outputs, name).toEqual({ needed: "${{ steps.scope.outputs.needed }}" });
+      const steps = scope?.steps as Record<string, unknown>[];
+      expect(steps, name).toHaveLength(2);
+      for (const step of steps) expect(step.if, name).toBe("github.event_name == 'pull_request'");
+      expect(steps[1], name).toMatchObject({ id: "scope", uses: "./.github/actions/e2e-scope" });
+      expect(Object.keys(suites).length, name).toBeGreaterThan(0);
+      for (const suite of Object.values(suites)) expect(suite, name).toMatchObject({ needs: "scope", if: "${{ !cancelled() && needs.scope.outputs.needed != 'false' }}" });
+    }
+    const action = readFileSync(join(ROOT, ".github/actions/e2e-scope/action.yml"), "utf8");
+    expect(action).toContain('git show "HEAD^1:scripts/e2e-scope.ts"');
   });
 
   it("install Chromium for the e2e suites through the cached action only", () => {

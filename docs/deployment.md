@@ -30,7 +30,8 @@ local tag, the release's build, a real migration on an empty second database of 
 the production configuration (with a check that the secrets file holds every `secrets.required` name, which a wrangler
 dry run skips), and verify against the same build served by `wrangler dev` over https on localhost. HSTS comes from
 Cloudflare's edge, so that one header check runs only in production. A change that would break the release fails
-there first. `e2e.yml` runs on every pull request that changes more than documentation and, called by `release.yml`, on
+there first. `e2e.yml` runs on every pull request that changes more than documentation, agent tooling or unit tests
+(`scripts/e2e-scope.ts` holds the rule) and, called by `release.yml`, on
 the tag a release deploys, before the deploy job starts; a push to `master` does not run it again.
 
 ## Files

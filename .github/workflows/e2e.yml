@@ -1,4 +1,4 @@
-# The e2e suites on pull requests that change more than documentation, and before every release (release.yml calls this
+# The e2e suites on pull requests that can affect the app (job `scope`), and before every release (release.yml calls this
 # workflow on the tag it deploys). Pull requests are merged after these jobs passed on their head, so a push to master
 # does not run them again; checks.yml still runs the static checks there. No secrets: workflows from forks run with a
 # read-only token, and every job runs on GitHub's runners (public repository).
@@ -45,8 +45,28 @@ env:
   NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
+  # A pull request that changes only agent tooling or unit tests needs no e2e run (scripts/e2e-scope.ts). The suites skip
+  # only on a clear `false`: a failed decision, a release and a run by hand have no answer, so they run everything.
+  scope:
+    name: decide on the e2e suites
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      needed: ${{ steps.scope.outputs.needed }}
+    steps:
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - if: github.event_name == 'pull_request'
+        id: scope
+        uses: ./.github/actions/e2e-scope
+
   e2e:
     name: e2e on Node
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.needed != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -89,6 +109,8 @@ jobs:
 
   e2e-workers:
     name: e2e and release dry run on Workers (workerd)
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.needed != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:

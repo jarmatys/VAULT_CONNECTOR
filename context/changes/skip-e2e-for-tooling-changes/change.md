@@ -1,9 +1,9 @@
 ---
 change_id: skip-e2e-for-tooling-changes
 title: "Changes that cannot affect the app skip the e2e suites"
-status: new
+status: implementing
 roadmap_item: CU-1
-branch: null
+branch: claude/lucid-galileo-odwrmd
 created: 2027-01-02
 updated: 2027-01-02
 archived_at: null
@@ -24,3 +24,6 @@ The item block and its evidence are in `backlog-input.md`.
 
 ## Notes
 - Measure again with `ci-usage` before starting and after merging; the saving is judged on those two reports.
+- Baseline run of `ci-usage` (53267204898): 205 minutes from 2026-12-26 to 2027-01-02, with the pull request that added
+  the roadmap counted in.
+- Frame skipped: the measurement already names the cause.

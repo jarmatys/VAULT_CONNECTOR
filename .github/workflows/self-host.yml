@@ -1,7 +1,7 @@
-# The self-hosted stack end to end, on every pull request that changes more than documentation: builds the image from docker-compose.yml, brings
-# the whole stack up (Postgres with pgvector, SeaweedFS, migration, app, worker) and runs the e2e suite against it. The
-# override docker/compose.e2e.yml puts the app on the runner's loopback next to the fake services Playwright starts.
-# Test values only (scripts/self-host/e2e-env.ts); no secrets.
+# The self-hosted stack end to end, on every pull request that can affect the app (job `scope`): builds the image from
+# docker-compose.yml, brings the whole stack up (Postgres with pgvector, SeaweedFS, migration, app, worker) and runs the
+# e2e suite against it. The override docker/compose.e2e.yml puts the app on the runner's loopback next to the fake
+# services Playwright starts. Test values only (scripts/self-host/e2e-env.ts); no secrets.
 name: self-host
 
 # Pull requests are merged after this job passed on their head, so a push to master does not run it again.
@@ -26,8 +26,28 @@ env:
   COMPOSE: docker compose --env-file .env.e2e -f docker-compose.yml -f docker/compose.e2e.yml
 
 jobs:
+  # A pull request that changes only agent tooling or unit tests needs no e2e run (scripts/e2e-scope.ts). The suites skip
+  # only on a clear `false`: a failed decision, a release and a run by hand have no answer, so they run everything.
+  scope:
+    name: decide on the compose suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      needed: ${{ steps.scope.outputs.needed }}
+    steps:
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - if: github.event_name == 'pull_request'
+        id: scope
+        uses: ./.github/actions/e2e-scope
+
   e2e-compose:
     name: e2e on the compose stack
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.needed != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
