@@ -31,6 +31,6 @@ mechanism as soon as there is one.
 - `package.json` and the lockfile on `@softure-ai/skills` 0.59.0; the installer re-run (skills and the managed block).
 - `context-doctor` (`checks.yml`) and `roadmap-sync.yml` run 0.59.0.
 - `ci-usage.yml` is the workflow the installer prints; the own limit job, `scripts/ci-usage-limit.ts` and its test are gone.
-- `ciUsage.monthMinutes` is 1300; `docs/ci-usage.md` describes the new report.
+- `ciUsage.monthMinutes` is 900 (the 200 minutes a week of #141); `docs/ci-usage.md` describes the new report.
 - No roadmap is queued besides the later one, so `ci-estimate --write` had nothing to estimate.
 - No owner step.

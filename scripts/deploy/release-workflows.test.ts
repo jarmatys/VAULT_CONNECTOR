@@ -145,7 +145,7 @@ describe("the release workflows", () => {
 
   it("set a monthly limit of CI minutes for the report", () => {
     const workflow = JSON.parse(readFileSync(join(ROOT, "context/workflow.json"), "utf8")) as { ciUsage: { monthMinutes: number } };
-    expect(workflow.ciUsage.monthMinutes).toBe(1300);
+    expect(workflow.ciUsage.monthMinutes).toBe(900);
   });
 
   it("verify with the same @softure-ai/deploy version as the pin", () => {

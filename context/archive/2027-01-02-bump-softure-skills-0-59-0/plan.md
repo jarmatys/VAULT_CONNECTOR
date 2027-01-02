@@ -8,7 +8,7 @@
 
 - The report reads the runs with `GITHUB_TOKEN`; no third-party runner is used, so `ciUsage.rates` stays empty.
 - `context/foundation/roadmaps/` holds only `roadmap-later.md`, which needs no estimate.
-- The active roadmap `ci-usage` started before estimates existed; it has none, and the report says so without failing.
+- The roadmap `ci-usage` closed while this change was in review; no roadmap is active.
 - With `cloudState: "action"` a branch never commits `context/state.json`: `roadmap-sync` writes it on `master`.
 
 ## Phases
@@ -24,10 +24,11 @@
 
 ## Decisions (auto)
 
-- 1300 minutes a month, not the default 2000: it keeps the limit of 300 minutes a week set in #133.
+- 900 minutes a month, not the default 2000: it keeps the limit of 200 minutes a week that closed the roadmap `ci-usage`
+  (#141, merged while this change was in review).
 - The own limit job and script are removed instead of kept beside the package's: two limits would report the same week twice.
 
 ## Progress
 
 - [x] Phase 1: bump and report. Locally: typecheck 0, lint 0, unit suite 910 passed, `doctor --base origin/master` OK;
-  `softure-skills ci-usage` printed this repository's report, within the limit.
+  `softure-skills ci-usage` printed this repository's report.
