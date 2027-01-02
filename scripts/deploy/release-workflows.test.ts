@@ -72,6 +72,24 @@ describe("the release workflows", () => {
     expect(checks).not.toMatch(/^ {2}pull_request:\n {4}paths/m);
   });
 
+  it("skip the typecheck, lint and unit tests only on master and only for files a green run has passed", () => {
+    const { jobs } = parse(readWorkflow("checks.yml")) as { jobs: { static: { if?: string; permissions: Record<string, string>; steps: { id?: string; name?: string; if?: string; run?: string; uses?: string; env?: Record<string, string>; "continue-on-error"?: boolean }[] } } };
+    const { steps, permissions } = jobs.static;
+    expect(jobs.static.if).toBeUndefined();
+    expect(permissions).toEqual({ contents: "read", actions: "read" });
+    const lookUp = steps.findIndex((step) => step.id === "files");
+    // The scan comes before the look-up and has no condition.
+    expect(steps.slice(0, lookUp).some((step) => step.run?.includes("gitleaks"))).toBe(true);
+    for (const step of steps.slice(0, lookUp + 1)) expect(step.if).toBeUndefined();
+    expect(steps[lookUp]?.env?.LOOK_UP).toBe("${{ github.ref == 'refs/heads/master' && '--look-up' || '' }}");
+    const after = steps.slice(lookUp + 1);
+    for (const step of after) expect(step.if).toBe("steps.files.outputs.passed != 'true'");
+    const runs = after.map((step) => step.run ?? step.uses);
+    expect(runs).toEqual(["npm ci --no-audit --no-fund", "npm run typecheck", "npm run lint", "npm test", 'git rev-parse HEAD > "$RUNNER_TEMP/checked-commit.txt"', "actions/upload-artifact@v4"]);
+    // A failed check must stop the record: only the upload itself may fail.
+    expect(after.map((step) => step["continue-on-error"] ?? false)).toEqual([false, false, false, false, false, true]);
+  });
+
   it("write the roadmap state on master after every merge, one run at a time, then start the doctor", () => {
     const workflow = JSON.parse(readFileSync(join(ROOT, "context/workflow.json"), "utf8")) as { worktree: { cloudState: string } };
     expect(workflow.worktree.cloudState).toBe("action");
