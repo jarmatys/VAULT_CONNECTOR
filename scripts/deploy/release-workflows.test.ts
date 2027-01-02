@@ -108,8 +108,16 @@ describe("the release workflows", () => {
     expect(ciUsage).toContain(`uses: ${CI_USAGE_WORKFLOW}@${CI_USAGE_PIN}`);
     expect(ciUsage).toMatch(/permissions:\n\s+contents: read\n\s+actions: read\n\s+issues: write\n/);
     expect(ciUsage).not.toMatch(/\$\{\{\s*secrets\./);
-    expect(ciUsage).not.toContain("runs-on:");
     expect(ciUsage).toMatch(/\n\s+close-issue: true\n/);
+  });
+
+  it("turn a week of CI minutes over the limit into an issue, on GitHub's runner, without installing packages", () => {
+    const limit = readWorkflow("ci-usage.yml").split("\n  limit:\n")[1] ?? "";
+    expect(limit).toContain("    needs: ci-usage\n    runs-on: ubuntu-latest\n");
+    expect(limit).toContain("    permissions:\n      contents: read\n      issues: write\n");
+    expect(limit).toMatch(/WEEKLY_LIMIT_MINUTES: "[1-9]\d*"/);
+    expect(limit).toContain("node scripts/ci-usage-limit.ts ci-usage-report/ci-usage.json");
+    expect(limit).not.toContain("npm ci");
   });
 
   it("verify with the same @softure-ai/deploy version as the pin", () => {
