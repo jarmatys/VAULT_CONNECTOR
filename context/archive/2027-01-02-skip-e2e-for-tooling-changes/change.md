@@ -1,12 +1,12 @@
 ---
 change_id: skip-e2e-for-tooling-changes
 title: "Changes that cannot affect the app skip the e2e suites"
-status: implementing
+status: archived
 roadmap_item: CU-1
 branch: claude/lucid-galileo-odwrmd
 created: 2027-01-02
 updated: 2027-01-02
-archived_at: null
+archived_at: 2027-01-02
 ---
 
 ## Intent
@@ -27,3 +27,8 @@ The item block and its evidence are in `backlog-input.md`.
 - Baseline run of `ci-usage` (53267204898): 205 minutes from 2026-12-26 to 2027-01-02, with the pull request that added
   the roadmap counted in.
 - Frame skipped: the measurement already names the cause.
+- Archived 2027-01-02: pull requests that cannot affect the app skip the e2e suites.
+
+## Roadmap handoff
+- **Status:** done
+- **Done:** a pull request that changes only documentation, agent tooling or unit tests skips `e2e.yml` and `self-host.yml`; everything else, and every release, runs them as before

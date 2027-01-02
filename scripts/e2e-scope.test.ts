@@ -52,6 +52,11 @@ describe("canAffectApp", () => {
     expect(canAffectApp(change(path))).toBe(true);
   });
 
+  it("counts as unit tests exactly what vitest runs", () => {
+    const config = readFileSync(join(import.meta.dirname, "../vitest.config.mts"), "utf8");
+    expect(config).toContain('include: ["src/**/*.test.ts", "src/**/*.test.tsx", "scripts/**/*.test.ts", "*.test.ts"]');
+  });
+
   it("lets a version bump of the agent tooling pass in package.json, and nothing next to it", () => {
     const before = buildPackage("^0.57.0");
     expect(canAffectApp(change("package.json", before, buildPackage("^0.58.0")))).toBe(false);

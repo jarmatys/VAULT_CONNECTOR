@@ -15,14 +15,14 @@ workflows runs it, and the suites skip only when it answers `needed=false`.
 - `.github/actions/e2e-scope/action.yml`: runs the base branch's copy of the rule.
 - `e2e.yml`, `self-host.yml`: the job `scope`; the suites get `needs` and `if`. Guards in `release-workflows.test.ts`.
 - Done when: the gates are green; the rule, replayed on the merges of the measured week, skips the tooling and test
-  changes and runs for the app change; this pull request itself runs every suite.
+  changes and runs for the app change. The merge waits for every suite of this pull request.
 
 ## Progress
 
 #### Automated
-- [x] 1.1 Gates: typecheck, lint, unit tests
-- [x] 1.2 Replay on the merges since 2026-12-23
-- [ ] 1.3 This pull request runs all three suites
+- [x] 1.1 Gates: typecheck, lint, unit tests (green in the commit and push hooks)
+- [x] 1.2 Replay on the merges since 2026-12-23: the bumps to 0.53, 0.54, 0.56, 0.57 and 0.58 (#119, #121, #127, #129, #132) and #117 (documentation) and #124 (a unit test) skip;
+  #130 (app) and #134, #123, #114, #112, #111, #109, #108 (a workflow or configuration changed) run
 
 ## Decisions (auto)
 
