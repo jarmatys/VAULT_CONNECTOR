@@ -54,6 +54,5 @@ weekly check, skipped until production is live) use no minutes.
 
 ### What could be saved
 
-About 85 of 180 minutes a week, in the queued roadmap
-[`roadmap-ci-usage`](../context/foundation/roadmaps/roadmap-ci-usage.md). It starts only on the owner's word. It saves
-runner time and waiting, not money.
+About 85 of 180 minutes a week, in the roadmap
+[`ci-usage`](../context/foundation/roadmap.md), started by the owner on 2027-01-02. It saves runner time and waiting, not money.

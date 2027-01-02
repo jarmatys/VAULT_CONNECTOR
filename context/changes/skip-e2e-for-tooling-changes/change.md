@@ -1,0 +1,26 @@
+---
+change_id: skip-e2e-for-tooling-changes
+title: "Changes that cannot affect the app skip the e2e suites"
+status: new
+roadmap_item: CU-1
+branch: null
+created: 2027-01-02
+updated: 2027-01-02
+archived_at: null
+---
+
+## Intent
+A pull request that changes only agent tooling (`.claude/`, `AGENTS.md`, the `@softure-ai/skills` version with its lockfile entry and its pins in the workflows) or only unit tests skips `e2e.yml` and `self-host.yml`; every other pull request runs them as today.
+
+## Context
+Recorded from cockpit issue #133, started by cockpit issue #135. Evidence: `docs/ci-usage.md`, report of 2027-01-02.
+
+The item block and its evidence are in `backlog-input.md`.
+
+## Constraints
+- Must not be lost: e2e before the merge of every change to the app, its dependencies, the Dockerfile or the e2e workflows; the full suites on the tag before every deploy (`release.yml`).
+- Files owned while in flight: `.github/workflows/e2e.yml`, `.github/workflows/self-host.yml`, a tested script under `scripts/`, `scripts/deploy/release-workflows.test.ts`.
+- No release, no deploy.
+
+## Notes
+- Measure again with `ci-usage` before starting and after merging; the saving is judged on those two reports.
