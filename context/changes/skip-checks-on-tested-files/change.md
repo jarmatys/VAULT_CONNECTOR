@@ -1,9 +1,9 @@
 ---
 change_id: skip-checks-on-tested-files
 title: "master does not repeat checks on files a pull request already passed"
-status: new
+status: plan_reviewed
 roadmap_item: CU-2
-branch: null
+branch: claude/lucid-galileo-odwrmd
 created: 2027-01-02
 updated: 2027-01-02
 archived_at: null
@@ -24,3 +24,4 @@ The item block and its evidence are in `backlog-input.md`.
 
 ## Notes
 - Measure again with `ci-usage` before starting and after merging; the saving is judged on those two reports.
+- Frame skipped: the measurement already names the cause.
