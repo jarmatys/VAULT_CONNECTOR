@@ -149,6 +149,15 @@ describe("listChangedFiles and the command", () => {
     expect(runCommand()).toBe("needed=true\n");
   });
 
+  it("needs the suites for a deleted app file, and not for a deleted unit test", () => {
+    rmSync(join(repo, "src/app.test.ts"));
+    commit();
+    expect(runCommand()).toBe("needed=false\n");
+    rmSync(join(repo, "src/app.ts"));
+    commit();
+    expect(runCommand()).toBe("needed=true\n");
+  });
+
   it("needs the suites when a commit does not exist", () => {
     expect(runCommand()).toBe("needed=true\n");
   });

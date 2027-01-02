@@ -26,7 +26,7 @@ updated: 2027-01-02
 | ID | Change | Outcome | Depends on | Mode | Status |
 | --- | --- | --- | --- | --- | --- |
 | **CU-1** | `skip-e2e-for-tooling-changes` | a pull request that changes only agent tooling (`.claude/`, `AGENTS.md`, the `@softure-ai/skills` version with its lockfile entry and its pins in the workflows) or only unit tests skips `e2e.yml` and `self-host.yml`; every other pull request runs them as today | — | autonomous | done |
-| **CU-2** | `skip-checks-on-tested-files` | on a push to `master` the typecheck, the linter and the unit tests are skipped when the same files (the same git tree, `context/` aside) passed them in a `checks` run; the secret scan and `context-doctor` always run | — | autonomous | ready |
+| **CU-2** | `skip-checks-on-tested-files` | on a push to `master` the typecheck, the linter and the unit tests are skipped when the same files (the same git tree, `context/` aside) passed them in a `checks` run; the secret scan and `context-doctor` always run | — | autonomous | done |
 
 ## Order
 
@@ -54,7 +54,7 @@ CU-1 first: it saves the most. The two items do not depend on each other, but bo
 ### CU-2: master does not repeat checks on files a pull request already passed
 
 - **Change ID:** `skip-checks-on-tested-files`
-- **Status:** ready
+- **Status:** done
 - **Outcome:** on a push to `master` the typecheck, the linter and the unit tests are skipped when the same files (the same git tree, `context/` aside) passed them in a `checks` run; the secret scan and `context-doctor` always run
 - **Why:** for seven of the eight merges of that week the merged tree was identical to the tested one, and the push repeated 28 minutes of checks
 - **Estimated saving:** about 20 minutes a week (28 minutes, less one minute for each of the 8 pushes, whose job still starts)
@@ -77,6 +77,7 @@ _None._
 
 ## Done
 - **CU-1** `skip-e2e-for-tooling-changes`: a pull request that changes only documentation, agent tooling or unit tests skips `e2e.yml` and `self-host.yml`; everything else, and every release, runs them as before; archived in `archive/2027-01-02-skip-e2e-for-tooling-changes/`
+- **CU-2** `skip-checks-on-tested-files`: on `master` the typecheck, the linter and the unit tests are skipped when the same files passed them in a green `checks` run; the secret scan and `context-doctor` run on every push; archived in `archive/2027-01-02-skip-checks-on-tested-files/`
 
 ## Decisions (auto)
 

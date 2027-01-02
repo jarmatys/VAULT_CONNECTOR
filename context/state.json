@@ -4,28 +4,16 @@
   "mode": "autonomous",
   "main_branch": "master",
   "chat_language": "pl",
-  "updated_at": "2027-01-02T07:55:10Z",
+  "updated_at": "2027-01-02T08:09:41Z",
   "active_roadmap": {
     "slug": "ci-usage",
     "title": "Roadmap ci-usage: fewer CI minutes for the same safety",
     "status": "ready",
     "version": "1",
     "path": "context/foundation/roadmap.md",
-    "done": 1,
+    "done": 2,
     "total": 2,
-    "items": [
-      {
-        "id": "CU-2",
-        "change_id": "skip-checks-on-tested-files",
-        "outcome": "on a push to `master` the typecheck, the linter and the unit tests are skipped when the same files (the same git tree, `context/` aside) passed them in a `checks` run; the secret scan and `context-doctor` always run",
-        "status": "ready",
-        "stage": null,
-        "since": null,
-        "detail": null,
-        "prerequisites": [],
-        "mode": "autonomous"
-      }
-    ]
+    "items": []
   },
   "queued": [
     {
@@ -148,16 +136,7 @@
       ]
     }
   ],
-  "open_changes": [
-    {
-      "change_id": "skip-checks-on-tested-files",
-      "title": "master does not repeat checks on files a pull request already passed",
-      "status": "new",
-      "roadmap_item": "CU-2",
-      "updated": "2027-01-02",
-      "stage": "ready"
-    }
-  ],
+  "open_changes": [],
   "owner_queue": [],
   "owner_queue_pending": [],
   "release_pending": null,

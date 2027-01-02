@@ -1,6 +1,7 @@
 # The static checks on every pull request and on master: the secret scan of the history, typecheck, lint and the
 # unit suite, in one job (each job is billed rounded up to a whole minute, and the scan alone
-# takes seconds). No secrets: workflows from forks run with a read-only token, and the job runs on GitHub's runner
+# takes seconds). On master the last three are skipped when the very same files already passed them in a green run of this
+# workflow, usually the merged pull request's (scripts/checked-files.ts); the scan and the doctor always run. No secrets: workflows from forks run with a read-only token, and the job runs on GitHub's runner
 # (public repository). The e2e suites, the release dry run and the self-hosted stack are e2e.yml and self-host.yml, on
 # pull requests only.
 name: checks
@@ -38,6 +39,9 @@ jobs:
   static:
     name: secrets, typecheck, lint and unit tests
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # look up the run that checked the same files
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,10 +55,33 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci --no-audit --no-fund
+      # Only master may rely on an earlier run; a pull request always runs everything.
+      - name: Look for a green run on the same files
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LOOK_UP: ${{ github.ref == 'refs/heads/master' && '--look-up' || '' }}
+        run: node scripts/checked-files.ts $LOOK_UP | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: steps.files.outputs.passed != 'true'
+        run: npm ci --no-audit --no-fund
         env:
           CI: "true"
-      - run: npm run typecheck
+      - if: steps.files.outputs.passed != 'true'
+        run: npm run typecheck
       # ESLint (type-checked rules, zero warnings) and the language gate over every tracked file.
-      - run: npm run lint
-      - run: npm test
+      - if: steps.files.outputs.passed != 'true'
+        run: npm run lint
+      - if: steps.files.outputs.passed != 'true'
+        run: npm test
+      # Last, so the record exists only when every step above passed. Without it master checks the files again.
+      - if: steps.files.outputs.passed != 'true'
+        run: git rev-parse HEAD > "$RUNNER_TEMP/checked-commit.txt"
+      - name: Record that these files passed
+        if: steps.files.outputs.passed != 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.files.outputs.artifact }}
+          path: ${{ runner.temp }}/checked-commit.txt
+          retention-days: 30
+          overwrite: true
