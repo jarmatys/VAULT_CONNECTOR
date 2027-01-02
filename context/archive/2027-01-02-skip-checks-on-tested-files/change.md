@@ -1,12 +1,12 @@
 ---
 change_id: skip-checks-on-tested-files
 title: "master does not repeat checks on files a pull request already passed"
-status: plan_reviewed
+status: archived
 roadmap_item: CU-2
 branch: claude/lucid-galileo-odwrmd
 created: 2027-01-02
 updated: 2027-01-02
-archived_at: null
+archived_at: 2027-01-02
 ---
 
 ## Intent
@@ -25,3 +25,8 @@ The item block and its evidence are in `backlog-input.md`.
 ## Notes
 - Measure again with `ci-usage` before starting and after merging; the saving is judged on those two reports.
 - Frame skipped: the measurement already names the cause.
+- Archived 2027-01-02: `master` relies on the pull request's green checks when the files are the same.
+
+## Roadmap handoff
+- **Status:** done
+- **Done:** on `master` the typecheck, the linter and the unit tests are skipped when the same files passed them in a green `checks` run; the secret scan and `context-doctor` run on every push
