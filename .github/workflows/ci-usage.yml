@@ -5,7 +5,8 @@
 # own, so the report never waits in the open-issue queue (read it by its label, open or closed). Every job here runs
 # on GitHub's `ubuntu-latest` (the repository is public, so its minutes are free); the report measures minutes and
 # their list price, not an invoice. Copied from SOFTURE/AI tools/ci-usage/examples/ci-usage.yml, pinned to the commit
-# that last changed the reusable workflow.
+# that last changed the reusable workflow. The second job compares the total with WEEKLY_LIMIT_MINUTES (docs/ci-usage.md):
+# a week over it opens one issue labelled `ci-usage-limit`, and the next report within it closes that issue.
 name: ci-usage
 
 on:
@@ -30,3 +31,54 @@ jobs:
     with:
       days: ${{ inputs.days || '7' }}
       close-issue: true
+
+  limit:
+    name: compare with the weekly limit
+    needs: ci-usage
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      WEEKLY_LIMIT_MINUTES: "300"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: ci-usage-report
+          path: ci-usage-report
+      - name: Judge the report
+        id: judge
+        run: |
+          node scripts/ci-usage-limit.ts ci-usage-report/ci-usage.json "$WEEKLY_LIMIT_MINUTES" > finding.md
+          cat finding.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Report a week over the limit
+        if: steps.judge.outputs.exceeded == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          echo "::warning title=CI usage::CI used more minutes than the weekly limit of $WEEKLY_LIMIT_MINUTES"
+          printf '\nRun: %s\n' "$RUN_URL" >> finding.md
+          gh label create ci-usage-limit --force --color D93F0B --description "CI used more minutes than the weekly limit"
+          open="$(gh issue list --label ci-usage-limit --state open --limit 1 --json number --jq '.[0].number // empty')"
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body-file finding.md
+          else
+            gh issue create --title "CI usage is over the weekly limit" --label ci-usage-limit --body-file finding.md
+          fi
+      - name: Close the finding of an earlier week
+        if: steps.judge.outputs.exceeded == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          for number in $(gh issue list --label ci-usage-limit --state open --limit 100 --json number --jq '.[].number'); do
+            gh issue close "$number" --comment "CI usage is within the weekly limit again: $RUN_URL"
+          done
