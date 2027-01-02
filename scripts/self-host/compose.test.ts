@@ -143,7 +143,7 @@ describe("formatEnvFile", () => {
 });
 
 describe(".github/workflows/self-host.yml", () => {
-  it("brings the stack up and runs the e2e suite against it on every pull request", () => {
+  it("brings the stack up and runs the e2e suite against it on pull requests", () => {
     const workflow = parse(read(".github/workflows/self-host.yml")) as { on: Record<string, unknown>; jobs: Record<string, { steps: { run?: string }[] }> };
     expect(Object.keys(workflow.on)).toContain("pull_request");
     const runs = Object.values(workflow.jobs).flatMap((job) => job.steps.map((step) => step.run ?? ""));

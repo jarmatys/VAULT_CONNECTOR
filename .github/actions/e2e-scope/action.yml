@@ -1,0 +1,27 @@
+# Decides whether the pull request can affect the app (scripts/e2e-scope.ts). Needs a checkout of the pull request's
+# merge commit with its first parent (`fetch-depth: 2`). The base branch's copy of the rule decides, so a pull request
+# cannot widen the rule for itself; without a copy there, the suites run.
+name: e2e-scope
+description: Tells whether a pull request needs the e2e suites
+
+outputs:
+  needed:
+    description: "`false` only when no changed file can affect the app; everything else means the suites run"
+    value: ${{ steps.decide.outputs.needed }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 22
+    - id: decide
+      shell: bash
+      run: |
+        rule="$RUNNER_TEMP/e2e-scope.mts"
+        if git show "HEAD^1:scripts/e2e-scope.ts" > "$rule"; then
+          node "$rule" "HEAD^1" HEAD | tee -a "$GITHUB_STEP_SUMMARY"
+        else
+          echo "The base branch has no rule yet: the e2e suites run."
+          echo "needed=true" >> "$GITHUB_OUTPUT"
+        fi
