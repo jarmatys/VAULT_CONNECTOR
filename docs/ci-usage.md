@@ -4,13 +4,14 @@ How many GitHub Actions minutes this repository uses, what uses them, and when t
 
 ## How it is measured
 
-- `.github/workflows/ci-usage.yml` runs every Monday (06:30 UTC) and on demand: Actions → ci-usage → Run workflow, with
-  the length of the period in days. It needs no secret and about two billed minutes a week.
-- The report is the body of the closed issue [CI usage report](https://github.com/jarmatys/VAULT_CONNECTOR/issues/34)
-  (label `ci-usage`); its comments keep every week's total, and each run's artifact keeps the JSON.
-- **The limit is 200 minutes a week** (`WEEKLY_LIMIT_MINUTES` in the workflow; 300 until 2027-01-02), scaled to the
-  period. A report over it opens one issue labelled `ci-usage-limit` with the heaviest jobs; the next report within it
-  closes the issue. The run itself stays green.
+- `.github/workflows/ci-usage.yml` runs every Monday (06:17 UTC) and on demand: Actions → ci-usage → Run workflow. It
+  runs `softure-skills ci-usage` of `@softure-ai/skills`, needs no secret and about one billed minute a week.
+- The report is the summary of the run: the last seven days and the month so far, by workflow, job and runner, with the
+  likely causes. On a machine with `gh` signed in, `npx --no softure-skills ci-usage` prints the same. Until 2027-01-02
+  the weekly reports were kept in the closed issue [CI usage report](https://github.com/jarmatys/VAULT_CONNECTOR/issues/34).
+- **The limit is 900 minutes a month** (`ciUsage.monthMinutes` in `context/workflow.json`), about 200 a week. When the
+  month so far, or the month at the pace of the last seven days, passes it, the run is red and the issue "CI usage above
+  threshold" opens; the next report within the limit closes it.
 
 Minutes are billable minutes: each job rounded up to a whole minute, reruns included. The cost is the list price of
 GitHub's 2-core Linux runner (0.006 USD a minute). **The real cost is 0 USD:** the repository is public, every job runs

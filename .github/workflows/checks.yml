@@ -34,7 +34,7 @@ jobs:
         with:
           # The merge commit and its first parent: the doctor compares the pull request with the tip of master.
           fetch-depth: 2
-      - run: npx --yes --ignore-scripts --package @softure-ai/skills@0.58.0 softure-skills doctor
+      - run: npx --yes --ignore-scripts --package @softure-ai/skills@0.59.0 softure-skills doctor
 
   static:
     name: secrets, typecheck, lint and unit tests
