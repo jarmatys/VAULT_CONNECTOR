@@ -23,8 +23,9 @@
 
 ## Progress
 
-- [x] Phase 1: the limit
-- [x] Phase 2: the report and the roadmap
+- [x] Phase 1: the limit. Unit tests green; the report of 2026-12-28 (495 minutes) is over the limit; run 53261904483 on the
+  branch green in both jobs.
+- [x] Phase 2: the report and the roadmap. The same run reports 180 minutes, as the table does; doctor OK.
 
 ## Decisions (auto)
 
